@@ -13,7 +13,10 @@ use guppy::{
     errors::TargetSpecError,
     graph::{PackageGraph, cargo::CargoResolverVersion, summaries::PackageSetSummary},
 };
-use serde::{Deserialize, Serialize};
+use serde::{
+    Deserialize, Deserializer, Serialize,
+    de::{MapAccess, Visitor, value::MapAccessDeserializer},
+};
 use std::{collections::BTreeMap, fmt, str::FromStr};
 
 /// The location of the configuration used by `cargo hakari`, relative to the workspace root.
@@ -25,7 +28,7 @@ pub static FALLBACK_CONFIG_PATH: &str = ".guppy/hakari.toml";
 /// Configuration for `hakari`.
 ///
 /// Requires the `cli-support` feature to be enabled.
-#[derive(Clone, Debug, Serialize, Deserialize, Eq, PartialEq)]
+#[derive(Clone, Debug, Serialize, Eq, PartialEq)]
 #[serde(rename_all = "kebab-case")]
 #[non_exhaustive]
 pub struct HakariConfig {
@@ -36,6 +39,97 @@ pub struct HakariConfig {
     /// Output options.
     #[serde(flatten)]
     pub output: OutputOptionsSummary,
+}
+
+/// Deserialize is implemented separately rather than using `serde(flatten)` for
+/// better error messages.
+impl<'de> Deserialize<'de> for HakariConfig {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        deserializer.deserialize_map(HakariConfigVisitor)
+    }
+}
+
+struct HakariConfigVisitor;
+
+impl<'de> Visitor<'de> for HakariConfigVisitor {
+    type Value = HakariConfig;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("struct HakariConfig")
+    }
+
+    fn visit_map<A>(self, map: A) -> Result<Self::Value, A::Error>
+    where
+        A: MapAccess<'de>,
+    {
+        let HakariConfigDe {
+            hakari_package,
+            resolver,
+            unify_target_host,
+            output_single_feature,
+            dep_format_version,
+            workspace_hack_line_style,
+            platforms,
+            traversal_excludes,
+            final_excludes,
+            registries,
+            exact_versions,
+            absolute_paths,
+            builder_summary,
+        } = HakariConfigDe::deserialize(MapAccessDeserializer::new(map))?;
+        Ok(HakariConfig {
+            builder: HakariBuilderSummary {
+                hakari_package,
+                resolver,
+                unify_target_host,
+                output_single_feature,
+                dep_format_version,
+                workspace_hack_line_style,
+                platforms,
+                traversal_excludes,
+                final_excludes,
+                registries,
+            },
+            output: OutputOptionsSummary {
+                exact_versions,
+                absolute_paths,
+                builder_summary,
+            },
+        })
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case")]
+struct HakariConfigDe {
+    hakari_package: Option<String>,
+    #[serde(alias = "version")]
+    resolver: CargoResolverVersion,
+    #[serde(default)]
+    unify_target_host: UnifyTargetHost,
+    #[serde(default)]
+    output_single_feature: bool,
+    #[serde(default)]
+    dep_format_version: DepFormatVersion,
+    #[serde(default)]
+    workspace_hack_line_style: WorkspaceHackLineStyle,
+    #[serde(default)]
+    platforms: Vec<String>,
+    #[serde(default)]
+    traversal_excludes: PackageSetSummary,
+    #[serde(default)]
+    final_excludes: PackageSetSummary,
+    #[serde(default, with = "registries_impl")]
+    registries: BTreeMap<String, String>,
+    #[serde(default)]
+    exact_versions: bool,
+    #[serde(default)]
+    absolute_paths: bool,
+    #[serde(default)]
+    builder_summary: bool,
 }
 
 impl FromStr for HakariConfig {
@@ -53,6 +147,7 @@ impl FromStr for HakariConfig {
 /// [cargo-hakari README](https://github.com/guppy-rs/guppy/tree/main/tools/hakari#configuration).
 ///
 /// Requires the `cli-support` feature to be enabled.
+// NOTE: This must stay in sync with `HakariConfigDe`.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 #[non_exhaustive]
@@ -209,6 +304,7 @@ impl HakariBuilder<'_> {
 /// Options for `hakari` TOML output, in serializable form.
 ///
 /// TODO: add a configuration.md file.
+// NOTE: This must stay in sync with `HakariConfigDe`.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, Eq, PartialEq)]
 #[serde(rename_all = "kebab-case")]
 #[non_exhaustive]
@@ -351,5 +447,47 @@ mod tests {
             summary2, summary3,
             "summary => serialized => summary roundtrip"
         );
+    }
+
+    #[test]
+    fn config_rejects_sequence() {
+        let sequence = toml::Value::Array(vec!["workspace-hack".into(), "2".into()]);
+        let error = sequence
+            .try_into::<HakariConfig>()
+            .expect_err("a sequence is rejected");
+        assert_eq!(
+            error.message(),
+            "invalid type: sequence, expected struct HakariConfig",
+        );
+    }
+
+    /// Tests that config locations while deserializing are reported correctly.
+    #[test]
+    fn config_error_locations() {
+        let cases = [
+            (
+                "resolver = \"2\"\nexact-versions = \"yes\"\n",
+                "line 2, column 18",
+            ),
+            (
+                concat!(
+                    "resolver = \"2\"\n",
+                    "[registries]\n",
+                    "my-registry = { indx = \"https://example.com/index\" }\n",
+                ),
+                "line 3, column 17",
+            ),
+        ];
+        for (input, location) in cases {
+            let error = input
+                .parse::<HakariConfig>()
+                .expect_err("config is rejected");
+            let rendered = error.to_string();
+            assert_eq!(
+                rendered.lines().next(),
+                Some(format!("TOML parse error at {location}").as_str()),
+                "location of the error for:\n{input}\nrendered as:\n{rendered}",
+            );
+        }
     }
 }

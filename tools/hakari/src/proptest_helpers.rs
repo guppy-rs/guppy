@@ -85,9 +85,18 @@ impl<'g> HakariBuilder<'g> {
 #[cfg(all(test, feature = "cli-support"))]
 mod test {
     use super::*;
+    use crate::{
+        HakariOutputOptions,
+        summaries::{HakariBuilderSummary, HakariConfig, OutputOptionsSummary},
+    };
     use fixtures::json::JsonFixture;
     use guppy::graph::{DependencyDirection, PackageMetadata};
-    use proptest::option;
+    use proptest::{
+        collection::btree_map,
+        option,
+        sample::{Index, select},
+    };
+    use serde::Deserialize;
     use std::collections::HashSet;
 
     /// Ensure that HakariBuilder roundtrips to its summary format.
@@ -242,5 +251,67 @@ mod test {
                 }
             });
         }
+    }
+
+    #[derive(Debug, Deserialize)]
+    struct FlattenedHakariConfig {
+        #[serde(flatten)]
+        builder: HakariBuilderSummary,
+        #[serde(flatten)]
+        output: OutputOptionsSummary,
+    }
+
+    // Ensure that the set of configs accepted by `HakariConfig`'s hand-written
+    // `Deserialize` and a derive with two serde(flatten)s matches.
+    #[test]
+    fn config_deserialize_matches_flatten() {
+        let graph = JsonFixture::metadata1().graph();
+        let strategy = (
+            HakariBuilder::proptest1_strategy(
+                graph,
+                option::of(graph.workspace().proptest1_id_strategy()),
+            ),
+            btree_map(any::<String>(), any::<String>(), 0..3),
+            any::<(bool, bool, bool)>(),
+            vec(
+                (any::<Index>(), select(vec!["version", "unknown-key"])),
+                0..3,
+            ),
+        );
+        proptest!(|((builder, registries, output, moves) in strategy)| {
+            let mut summary = builder.to_summary().expect("builder converted to a summary");
+            summary.registries = registries;
+            let (exact_versions, absolute_paths, builder_summary) = output;
+            let config = HakariConfig {
+                builder: summary,
+                output: OutputOptionsSummary::new(&HakariOutputOptions {
+                    exact_versions,
+                    absolute_paths,
+                    builder_summary,
+                }),
+            };
+            let mut table =
+                toml::Table::try_from(&config).expect("config serialized to a TOML table");
+            let keys: Vec<String> = table.keys().cloned().collect();
+            for (from, to) in &moves {
+                if let Some(value) = table.remove(from.get(&keys)) {
+                    table.insert((*to).to_owned(), value);
+                }
+            }
+            let document = toml::to_string(&table).expect("table serialized to TOML");
+
+            let parsed = document.parse::<HakariConfig>().ok();
+            let flattened = toml::from_str::<FlattenedHakariConfig>(&document)
+                .ok()
+                .map(|FlattenedHakariConfig { builder, output }| HakariConfig { builder, output });
+            assert_eq!(
+                parsed, flattened,
+                "HakariConfig and the flattened reference agree (None means rejected) on:\n\
+                 {document}",
+            );
+            if moves.is_empty() {
+                assert_eq!(parsed, Some(config), "config roundtripped through:\n{document}");
+            }
+        });
     }
 }
