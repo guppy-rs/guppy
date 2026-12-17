@@ -41,7 +41,7 @@ jobs:
           mkdir target/gh-pages
           mv target/doc target/gh-pages/rustdoc
       - name: Upload to GitHub Pages
-        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: target/gh-pages
 
