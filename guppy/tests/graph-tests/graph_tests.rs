@@ -541,6 +541,15 @@ mod small {
 
     proptest_suite!(metadata_dep_name_collision);
 
+    // A fixture where packages built for the host have dev-dependencies.
+    #[test]
+    fn metadata_host_dev_deps() {
+        let metadata_host_dev_deps = JsonFixture::metadata_host_dev_deps();
+        metadata_host_dev_deps.verify();
+    }
+
+    proptest_suite!(metadata_host_dev_deps);
+
     // Test Windows path handling in fixtures with path dependencies.
     #[test]
     fn metadata_cycle1_windows() {

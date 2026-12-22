@@ -8,7 +8,7 @@ use fixtures::{
 use guppy::{
     DependencyKind,
     graph::{
-        DependencyDirection, PackageGraph, PackageLink, PackageMetadata,
+        DependencyDirection, PackageGraph, PackageLink,
         cargo::{
             BuildPlatform, CargoLinkContext, CargoLinkVisitor, CargoOptions, CargoResolverVersion,
             CargoSet,
@@ -432,46 +432,61 @@ fn test_cargo_link_visitor_include_dev() {
     );
 }
 
-/// Cargo only builds the dev-dependencies of the initials, and only for the
+/// Cargo only builds the dev-dependencies of initials, and only for the
 /// platform each initial is built for: the host for proc macros, and the target
 /// for everything else.
+///
+/// The `host-dev-deps` fixture has these dependencies:
+///
+/// ```text
+/// app ──► pm (proc macro) ──(dev)──► pm-devdep
+/// app ──(build)──► builddep ──► lib ──(dev)──► lib-devdep
+/// ```
 #[test]
-fn test_dev_links_are_only_from_initials() {
-    let mut wrong_links = vec![];
-    for (name, fixture) in JsonFixture::all_fixtures() {
-        let graph = fixture.graph();
-        let workspace = graph.resolve_workspace();
-        let members = workspace
-            .packages(DependencyDirection::Forward)
-            .map(|member| member.to_package_set());
-        for initials in members.chain([workspace.clone()]) {
-            let mut cargo_options = CargoOptions::new();
-            cargo_options.set_include_dev(true);
-            let cargo_set = CargoSet::new(
-                initials.to_feature_set(StandardFeatures::Default),
-                graph.feature_graph().resolve_none(),
-                &cargo_options,
-            )
-            .unwrap();
-            let is_initial =
-                |package: PackageMetadata<'_>| initials.contains(package.id()).unwrap();
-            let wrong_target_links = cargo_set
-                .target_links()
-                .chain(cargo_set.proc_macro_links())
-                .filter(|link| link.dev_only() && !is_initial(link.from()));
-            let wrong_host_links = cargo_set.host_links().filter(|link| {
-                link.dev_only() && !(is_initial(link.from()) && link.from().is_proc_macro())
-            });
-            wrong_links.extend(wrong_target_links.chain(wrong_host_links).map(|link| {
-                format!(
-                    "{name}, {} initials: {}",
-                    initials.len(),
-                    link_to_string(&link)
-                )
-            }));
-        }
-    }
-    assert_eq!(wrong_links, Vec::<String>::new());
+fn test_host_dev_deps() {
+    let graph = JsonFixture::metadata_host_dev_deps().graph();
+    let mut cargo_options = CargoOptions::new();
+    cargo_options.set_include_dev(true);
+    let cargo_set = |initials: &[&str]| {
+        let initials = graph
+            .resolve_workspace_names(initials)
+            .unwrap()
+            .to_feature_set(StandardFeatures::Default);
+        CargoSet::new(
+            initials,
+            graph.feature_graph().resolve_none(),
+            &cargo_options,
+        )
+        .unwrap()
+    };
+
+    let app = cargo_set(&["app"]);
+    assert_eq!(
+        links_to_strings(app.host_links()),
+        ["builddep@0.1.0 => lib@0.1.0"],
+        "pm and lib aren't initials"
+    );
+
+    let pm = cargo_set(&["pm"]);
+    assert_eq!(
+        links_to_strings(pm.host_links()),
+        ["pm@0.1.0 => pm-devdep@0.1.0"],
+        "pm is an initial, and is built for the host"
+    );
+
+    // lib is built twice: for the target as an initial, and for the host as a
+    // dependency of builddep.
+    let app_and_lib = cargo_set(&["app", "lib"]);
+    assert_eq!(
+        links_to_strings(app_and_lib.target_links()),
+        ["lib@0.1.0 => lib-devdep@0.1.0"],
+        "lib is an initial, and is built for the target"
+    );
+    assert_eq!(
+        links_to_strings(app_and_lib.host_links()),
+        ["builddep@0.1.0 => lib@0.1.0"],
+        "lib isn't built for the host as an initial"
+    );
 }
 
 #[test]

@@ -215,6 +215,8 @@ pub static METADATA_DEP_NAME_COLLISION_FUTURES_CORE: &str =
 pub static METADATA_DEP_NAME_COLLISION_FASTRAND: &str =
     "registry+https://github.com/rust-lang/crates.io-index#fastrand@2.5.0";
 
+pub static METADATA_HOST_DEV_DEPS_PATH: &str = "../small/host-dev-deps.json";
+
 pub static METADATA_LIBRA_PATH: &str = "../large/metadata_libra.json";
 pub static METADATA_LIBRA_ADMISSION_CONTROL_SERVICE: &str = "admission-control-service 0.1.0 (path+file:///Users/fakeuser/local/libra/admission_control/admission-control-service)";
 pub static METADATA_LIBRA_COMPILER: &str =
@@ -338,6 +340,7 @@ define_fixtures! {
     metadata_alternate_registries => METADATA_ALTERNATE_REGISTRIES_PATH,
     metadata_weak_namespaced_features => METADATA_WEAK_NAMESPACED_FEATURES_PATH,
     metadata_dep_name_collision => METADATA_DEP_NAME_COLLISION_PATH,
+    metadata_host_dev_deps => METADATA_HOST_DEV_DEPS_PATH,
     metadata_libra => METADATA_LIBRA_PATH,
     metadata_libra_f0091a4 => METADATA_LIBRA_F0091A4_PATH,
     metadata_libra_9ffd93b => METADATA_LIBRA_9FFD93B_PATH,
@@ -2252,6 +2255,11 @@ impl FixtureDetails {
     }
 
     pub(crate) fn metadata_dep_name_collision() -> Self {
+        let details = AHashMap::new();
+        Self::new(details)
+    }
+
+    pub(crate) fn metadata_host_dev_deps() -> Self {
         let details = AHashMap::new();
         Self::new(details)
     }

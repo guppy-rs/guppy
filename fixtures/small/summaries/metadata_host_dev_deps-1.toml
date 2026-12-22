@@ -1,0 +1,33 @@
+# This summary was @generated. To regenerate, run:
+#   cargo run -p fixture-manager -- generate-summaries --fixture metadata_host_dev_deps
+
+[metadata]
+resolver = '2'
+include-dev = false
+initials-platform = 'standard'
+
+[metadata.host-platform]
+triple = 'armv5te-unknown-linux-musleabi'
+target-features = ['avx', 'avx2', 'bmi1', 'fma', 'sse4.1', 'ssse3']
+
+[metadata.target-platform]
+spec = 'any'
+
+[[metadata.features-only]]
+name = 'lib'
+version = '0.1.0'
+workspace-path = 'lib'
+features = []
+
+[[metadata.features-only]]
+name = 'pm'
+version = '0.1.0'
+workspace-path = 'pm'
+features = []
+
+[[target-package]]
+name = 'lib-devdep'
+version = '0.1.0'
+workspace-path = 'lib-devdep'
+status = 'initial'
+features = []
