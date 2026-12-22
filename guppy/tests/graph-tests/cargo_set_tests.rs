@@ -8,7 +8,7 @@ use fixtures::{
 use guppy::{
     DependencyKind,
     graph::{
-        DependencyDirection, PackageGraph, PackageLink,
+        DependencyDirection, PackageGraph, PackageLink, PackageMetadata,
         cargo::{
             BuildPlatform, CargoLinkContext, CargoLinkVisitor, CargoOptions, CargoResolverVersion,
             CargoSet,
@@ -23,9 +23,10 @@ struct CargoLinkVisitorForTesting<'a, 'g> {
     /// Optional filter of `link`s.  If `None`, then all links are accepted.
     link_filter: Option<&'a dyn Fn(PackageLink<'g>) -> bool>,
 
-    /// The value of `CargoOptions::set_include_dev` the visitor expects to be
-    /// used with, for checking `CargoLinkContext::considers_dev_deps`.
-    include_dev: bool,
+    /// The name of the initial package if the visitor expects to be used with
+    /// `CargoOptions::set_include_dev`, for checking
+    /// `CargoLinkContext::considers_dev_deps`.
+    include_dev_of: Option<&'a str>,
 
     /// The `trace` field stores `link`s that were passed to `fn visit_link`.
     /// The links are formatted as `"foo@1.2.3 => bar@4.5.6"`.
@@ -41,7 +42,7 @@ impl<'a, 'g> CargoLinkVisitorForTesting<'a, 'g> {
     fn new() -> Self {
         Self {
             link_filter: None,
-            include_dev: false,
+            include_dev_of: None,
             trace: vec![],
             platform_trace: vec![],
         }
@@ -50,16 +51,16 @@ impl<'a, 'g> CargoLinkVisitorForTesting<'a, 'g> {
     fn with_filter(f: &'a impl Fn(PackageLink<'g>) -> bool) -> Self {
         Self {
             link_filter: Some(f),
-            include_dev: false,
+            include_dev_of: None,
             trace: vec![],
             platform_trace: vec![],
         }
     }
 
-    fn with_include_dev(include_dev: bool) -> Self {
+    fn with_include_dev_of(initial: &'a str) -> Self {
         Self {
             link_filter: None,
-            include_dev,
+            include_dev_of: Some(initial),
             trace: vec![],
             platform_trace: vec![],
         }
@@ -98,7 +99,7 @@ impl<'g> CargoLinkVisitor<'g> for CargoLinkVisitorForTesting<'_, 'g> {
         );
         assert_eq!(
             cx.considers_dev_deps(&link),
-            self.include_dev && cx.package_context().starts_from_initial(&link),
+            self.include_dev_of == Some(link.from().name()),
             "considers_dev_deps for {link_str}",
         );
         assert_eq!(
@@ -411,7 +412,7 @@ fn test_cargo_link_visitor_build_platforms() {
 
 #[test]
 fn test_cargo_link_visitor_include_dev() {
-    let mut visitor = CargoLinkVisitorForTesting::with_include_dev(true);
+    let mut visitor = CargoLinkVisitorForTesting::with_include_dev_of("testcrate");
     let mut cargo_options = CargoOptions::new();
     cargo_options.set_include_dev(true);
     let cargo_set = cargo_set_with_visitor_and_options(
@@ -429,6 +430,48 @@ fn test_cargo_link_visitor_include_dev() {
         platform_trace_links(&visitor.platform_trace, BuildPlatform::Host),
         links_to_strings(cargo_set.host_links()),
     );
+}
+
+/// Cargo only builds the dev-dependencies of the initials, and only for the
+/// platform each initial is built for: the host for proc macros, and the target
+/// for everything else.
+#[test]
+fn test_dev_links_are_only_from_initials() {
+    let mut wrong_links = vec![];
+    for (name, fixture) in JsonFixture::all_fixtures() {
+        let graph = fixture.graph();
+        let workspace = graph.resolve_workspace();
+        let members = workspace
+            .packages(DependencyDirection::Forward)
+            .map(|member| member.to_package_set());
+        for initials in members.chain([workspace.clone()]) {
+            let mut cargo_options = CargoOptions::new();
+            cargo_options.set_include_dev(true);
+            let cargo_set = CargoSet::new(
+                initials.to_feature_set(StandardFeatures::Default),
+                graph.feature_graph().resolve_none(),
+                &cargo_options,
+            )
+            .unwrap();
+            let is_initial =
+                |package: PackageMetadata<'_>| initials.contains(package.id()).unwrap();
+            let wrong_target_links = cargo_set
+                .target_links()
+                .chain(cargo_set.proc_macro_links())
+                .filter(|link| link.dev_only() && !is_initial(link.from()));
+            let wrong_host_links = cargo_set.host_links().filter(|link| {
+                link.dev_only() && !(is_initial(link.from()) && link.from().is_proc_macro())
+            });
+            wrong_links.extend(wrong_target_links.chain(wrong_host_links).map(|link| {
+                format!(
+                    "{name}, {} initials: {}",
+                    initials.len(),
+                    link_to_string(&link)
+                )
+            }));
+        }
+    }
+    assert_eq!(wrong_links, Vec::<String>::new());
 }
 
 #[test]

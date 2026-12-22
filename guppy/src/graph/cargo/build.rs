@@ -141,6 +141,15 @@ impl<'g> CargoSetBuildState<'g> {
             .package_graph
             .query_from_parts(target_ixs, DependencyDirection::Forward);
 
+        // Step 2 adds the proc macros and build dependencies it finds to
+        // host_ixs, so note which host packages are initials before that.
+        let target_initials = target_query.initials().clone();
+        let host_initials = graph
+            .package_graph
+            .query_from_parts(host_ixs.clone(), DependencyDirection::Forward)
+            .initials()
+            .clone();
+
         // 1. Build the intermediate set containing the features for any possible package that can
         // be built, including features-only packages.
         let initials_plus_features_only = initials.union(&features_only);
@@ -214,7 +223,8 @@ impl<'g> CargoSetBuildState<'g> {
                 return false;
             }
 
-            let cargo_cx = CargoLinkContext::new(cx, BuildPlatform::Target, &self.opts);
+            let cargo_cx =
+                CargoLinkContext::new(cx, &target_initials, BuildPlatform::Target, &self.opts);
             let accepted = visitor
                 .as_mut()
                 .map(|r| r.visit_link(&cargo_cx, link))
@@ -284,7 +294,8 @@ impl<'g> CargoSetBuildState<'g> {
                     return false;
                 }
 
-                let cargo_cx = CargoLinkContext::new(cx, BuildPlatform::Host, &self.opts);
+                let cargo_cx =
+                    CargoLinkContext::new(cx, &host_initials, BuildPlatform::Host, &self.opts);
                 let accepted = visitor
                     .as_mut()
                     .map(|r| r.visit_link(&cargo_cx, link))
@@ -295,7 +306,9 @@ impl<'g> CargoSetBuildState<'g> {
 
                 // All relevant nodes in host_ixs have already been added to host_direct_deps at [a].
 
-                // Dev-dependencies are only considered if `from` is an initial.
+                // Dev-dependencies are only considered if `from` is an initial
+                // which is built on the host. This query also starts from packages
+                // found in step 2, which aren't initials.
                 let consider_dev = cargo_cx.considers_dev_deps(&link);
                 let consider_build = cargo_cx.considers_build_deps(&link);
 

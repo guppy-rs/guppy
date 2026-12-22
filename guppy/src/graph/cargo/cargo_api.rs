@@ -182,6 +182,10 @@ impl<'g> CargoLinkVisitor<'g> for &mut dyn CargoLinkVisitor<'g> {
 #[derive(Clone, Debug)]
 pub struct CargoLinkContext<'a, 'g> {
     package_context: &'a PackageLinkContext<'g>,
+    /// The initials of the [`CargoSet`] which are built for `build_platform`.
+    /// The host pass starts from other packages too, so these aren't always the
+    /// initials of `package_context`.
+    platform_initials: &'a PackageSet<'g>,
     build_platform: BuildPlatform,
     platform_spec: &'a PlatformSpec,
     build_dep_platform_spec: &'a PlatformSpec,
@@ -191,6 +195,7 @@ pub struct CargoLinkContext<'a, 'g> {
 impl<'a, 'g> CargoLinkContext<'a, 'g> {
     pub(super) fn new(
         package_context: &'a PackageLinkContext<'g>,
+        platform_initials: &'a PackageSet<'g>,
         build_platform: BuildPlatform,
         opts: &'a CargoOptions<'_>,
     ) -> Self {
@@ -200,6 +205,7 @@ impl<'a, 'g> CargoLinkContext<'a, 'g> {
         };
         Self {
             package_context,
+            platform_initials,
             build_platform,
             platform_spec,
             build_dep_platform_spec,
@@ -232,9 +238,16 @@ impl<'a, 'g> CargoLinkContext<'a, 'g> {
 
     /// Returns true if dev-dependencies of this link may be followed:
     /// [`CargoOptions::set_include_dev`] is set and the `from` package is an
-    /// initial.
+    /// initial of the [`CargoSet`] which is built for [`Self::build_platform`].
+    ///
+    /// This isn't the same as [`PackageLinkContext::starts_from_initial`] in the
+    /// host pass, which also starts from the proc macros and build dependencies
+    /// of target packages. Cargo doesn't build their dev-dependencies.
+    ///
+    /// An initial built for the target can also be a dependency of a host
+    /// package. Its dev-dependencies are only followed in the target pass.
     pub fn considers_dev_deps(&self, link: &PackageLink<'g>) -> bool {
-        self.include_dev && self.package_context.starts_from_initial(link)
+        self.include_dev && self.platform_initials.contains_ix(link.from().package_ix())
     }
 
     /// Returns true if build-dependencies of this link may be followed: the
