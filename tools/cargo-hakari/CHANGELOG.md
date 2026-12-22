@@ -136,6 +136,15 @@ regenerate the workspace-hack.
 - If `hakari-package` isn't set in `hakari.toml`, commands other than `init` now
   exit with an error that says how to set it, rather than panicking.
 
+- `cargo hakari` now handles workspace members and workspace-hack crates
+  outside the workspace root:
+
+  - `manage-deps` no longer panics on members outside the workspace root or
+    rejects a workspace-hack outside it, and `publish` no longer panics when
+    restoring the workspace-hack dependency on such a member.
+  - `generate` no longer panics on path dependencies inside the workspace root
+    (or closer to it) when the workspace-hack is outside the workspace root.
+
 ## [0.9.39] - 2026-09-19
 
 ### Added

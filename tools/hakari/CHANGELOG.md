@@ -115,6 +115,18 @@ may need to regenerate your workspace-hack.
 - Errors from parsing a `HakariConfig` now point at the line and column of the
   problem.
 
+- Hakari now handles workspace members and workspace-hack crates outside the
+  workspace root:
+
+  - `WorkspaceOps::apply` no longer panics on members outside the workspace
+    root or rejects a workspace-hack outside it.
+  - `Hakari::write_toml` and `Hakari::to_toml_string` no longer panic on path
+    dependencies inside the workspace root (or closer to it) when the
+    workspace-hack is outside the workspace root.
+  - `HakariBuilder::read_toml` and `Hakari::read_toml` now open the
+    workspace-hack's manifest path directly, so they work when the workspace
+    root is reached through a symlink and the workspace-hack is outside it.
+
 ## [0.18.0] - 2026-09-19
 
 ### Added

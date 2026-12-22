@@ -108,14 +108,7 @@ impl<'g> HakariBuilder<'g> {
     /// this builder was created without a Hakari package.
     pub fn read_toml(&self) -> Option<Result<HakariCargoToml, CargoTomlError>> {
         let hakari_package = self.hakari_package()?;
-        let workspace_path = hakari_package
-            .source()
-            .workspace_path()
-            .expect("hakari_package is in workspace");
-        Some(HakariCargoToml::new_relative(
-            self.graph.workspace().root(),
-            workspace_path,
-        ))
+        Some(HakariCargoToml::new(hakari_package.manifest_path()))
     }
 
     /// Sets a list of platforms for `hakari` to use.

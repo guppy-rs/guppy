@@ -8,7 +8,7 @@ use crate::summaries::HakariBuilderSummary;
 use crate::{
     DepFormatVersion,
     hakari::{HakariBuilder, OutputMap},
-    helpers::VersionDisplay,
+    helpers::{VersionDisplay, relative_dep_path},
     platforms::OutputPlatform,
 };
 use ahash::AHashMap;
@@ -357,12 +357,9 @@ pub(crate) fn write_toml(
         }
     }
 
-    let hakari_path = builder.hakari_package().map(|package| {
-        package
-            .source()
-            .workspace_path()
-            .expect("hakari package is in workspace")
-    });
+    let hakari_manifest_path = builder
+        .hakari_package()
+        .map(|package| package.manifest_path());
 
     let mut document = DocumentMut::new();
 
@@ -427,13 +424,13 @@ pub(crate) fn write_toml(
                             // missing (as in tests)
                             builder.graph().workspace().root().join(path)
                         } else {
-                            let hakari_path =
-                                hakari_path.ok_or_else(|| TomlOutError::PathWithoutHakari {
+                            let hakari_manifest_path = hakari_manifest_path.ok_or_else(|| {
+                                TomlOutError::PathWithoutHakari {
                                     package_id: dep.id().clone(),
                                     rel_path: path.to_path_buf(),
-                                })?;
-                            pathdiff::diff_utf8_paths(path, hakari_path)
-                                .expect("both hakari_path and path are relative")
+                                }
+                            })?;
+                            relative_dep_path(dep.manifest_path(), hakari_manifest_path)
                         }
                         .into_string();
 

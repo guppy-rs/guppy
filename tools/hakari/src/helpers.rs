@@ -1,8 +1,31 @@
 // Copyright (c) The cargo-guppy Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use camino::{Utf8Path, Utf8PathBuf};
 use guppy::Version;
 use std::fmt;
+
+/// Computes the relative path from `base_manifest_path`'s directory to
+/// `target_manifest_path`'s directory.
+///
+/// Do not canonicalize either path. Cargo resolves `path` dependencies by
+/// joining them to the manifest's directory and collapsing `..` without
+/// following symlinks. Following symlinks here writes a nonexistent path for a
+/// symlinked member, and for a symlinked workspace-hack it points at the
+/// target directory so Cargo errors with two packages of the same name.
+pub(crate) fn relative_dep_path(
+    target_manifest_path: &Utf8Path,
+    base_manifest_path: &Utf8Path,
+) -> Utf8PathBuf {
+    let target_dir = target_manifest_path
+        .parent()
+        .expect("manifest path should have a parent");
+    let base_dir = base_manifest_path
+        .parent()
+        .expect("manifest path should have a parent");
+    pathdiff::diff_utf8_paths(target_dir, base_dir)
+        .expect("manifest dirs are absolute and normalized")
+}
 
 /// A formatting wrapper that may print out a minimum version that would match the provided version.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -138,6 +161,82 @@ mod tests {
                     version,
                 );
             }
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn relative_dep_path_unix() {
+        for (target, base, expected) in [
+            (
+                "/repo/rust/workspace-hack/Cargo.toml",
+                "/repo/rust/crates/foo/Cargo.toml",
+                "../../workspace-hack",
+            ),
+            (
+                "/repo/rust/workspace-hack/Cargo.toml",
+                "/repo/packages/app/Cargo.toml",
+                "../../rust/workspace-hack",
+            ),
+            (
+                "/repo/rust/workspace-hack/Cargo.toml",
+                "/repo/Cargo.toml",
+                "rust/workspace-hack",
+            ),
+            (
+                "/repo/root/pathdep/Cargo.toml",
+                "/repo/shared/workspace-hack/Cargo.toml",
+                "../../root/pathdep",
+            ),
+        ] {
+            assert_eq!(
+                relative_dep_path(Utf8Path::new(target), Utf8Path::new(base)).as_str(),
+                expected,
+                "target={target}, base={base}",
+            );
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn relative_dep_path_windows() {
+        for (target, base, expected) in [
+            (
+                r"C:\repo\rust\workspace-hack\Cargo.toml",
+                r"C:\repo\rust\crates\foo\Cargo.toml",
+                r"..\..\workspace-hack",
+            ),
+            (
+                r"C:\repo\rust\workspace-hack\Cargo.toml",
+                r"C:\repo\packages\app\Cargo.toml",
+                r"..\..\rust\workspace-hack",
+            ),
+            (
+                r"C:\repo\rust\workspace-hack\Cargo.toml",
+                r"C:\repo\Cargo.toml",
+                r"rust\workspace-hack",
+            ),
+            (
+                r"C:\repo\root\pathdep\Cargo.toml",
+                r"C:\repo\shared\workspace-hack\Cargo.toml",
+                r"..\..\root\pathdep",
+            ),
+            (
+                r"\\server\share\repo\rust\workspace-hack\Cargo.toml",
+                r"\\server\share\repo\packages\app\Cargo.toml",
+                r"..\..\rust\workspace-hack",
+            ),
+            (
+                r"D:\libs\dep\Cargo.toml",
+                r"C:\repo\rust\workspace-hack\Cargo.toml",
+                r"D:\libs\dep",
+            ),
+        ] {
+            assert_eq!(
+                relative_dep_path(Utf8Path::new(target), Utf8Path::new(base)).as_str(),
+                expected,
+                "target={target}, base={base}",
+            );
         }
     }
 }
