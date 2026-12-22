@@ -51,7 +51,8 @@ pub(crate) fn exit_status(code: u8) -> ExitStatus {
 }
 
 #[cfg(unix)]
-pub(crate) fn write_executable_script(path: &Path, contents: &str) {
+pub(crate) fn write_executable_script<P: AsRef<Path>>(path: P, contents: &str) {
+    let path = path.as_ref();
     fs::write(path, contents).expect("wrote script");
     fs::set_permissions(path, fs::Permissions::from_mode(0o755)).expect("made script executable");
 }
