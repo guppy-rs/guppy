@@ -69,16 +69,15 @@ mod tests {
     use crate::test_helpers::output_context;
     #[cfg(unix)]
     use crate::test_helpers::write_executable_script;
-    use std::convert::TryInto;
-    use tempfile::TempDir;
+    use camino_tempfile::Utf8TempDir;
 
     #[test]
     fn test_read_config_contents() {
-        let dir = TempDir::new().expect("created temp dir");
-        let root: &Utf8Path = dir.path().try_into().expect("path is UTF-8");
-        std::fs::write(dir.path().join("foo"), "foo-contents").expect("wrote foo");
-        std::fs::write(dir.path().join("bar"), "bar-contents").expect("wrote bar");
-        std::fs::create_dir(dir.path().join("unreadable")).expect("created unreadable");
+        let dir = Utf8TempDir::new().expect("created temp dir");
+        let root = dir.path();
+        std::fs::write(root.join("foo"), "foo-contents").expect("wrote foo");
+        std::fs::write(root.join("bar"), "bar-contents").expect("wrote bar");
+        std::fs::create_dir(root.join("unreadable")).expect("created unreadable");
 
         assert_eq!(
             read_config_contents(root, ["foo", "bar"]).expect("foo is present"),
@@ -128,7 +127,7 @@ mod tests {
 
     #[test]
     fn lockfile_update_spawn_failure() {
-        let dir = TempDir::new().expect("created temp dir");
+        let dir = Utf8TempDir::new().expect("created temp dir");
         let cargo_program = dir.path().join("missing-cargo").into_os_string();
         let cargo_cli =
             CargoCli::with_cargo_program("tree", output_context(), cargo_program.clone());
@@ -149,7 +148,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn lockfile_update_exit_status() {
-        let dir = TempDir::new().expect("created temp dir");
+        let dir = Utf8TempDir::new().expect("created temp dir");
 
         let succeeding = dir.path().join("cargo-succeeding");
         write_executable_script(&succeeding, "#!/bin/sh\nexit 0\n");
@@ -172,7 +171,7 @@ mod tests {
         else {
             panic!("expected LockfileUpdateFailed, found {error:?}");
         };
-        assert_eq!(command, &format!("{} tree", failing.display()));
+        assert_eq!(command, &format!("{failing} tree"));
         assert_eq!(exit_status.code(), Some(101));
     }
 }

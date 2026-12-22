@@ -3,12 +3,12 @@
 
 //! Test error output.
 
+use camino_tempfile::Utf8TempDir;
 use snapbox::{
     cmd::{Command, cargo_bin},
     str,
 };
 use std::fs;
-use tempfile::TempDir;
 
 /// The list of environment variables read by env_logger and supports-color.
 ///
@@ -35,8 +35,8 @@ const HAKARI_TOML: (&str, &str) = (
     "hakari-package = \"e2e\"\nresolver = \"2\"\n",
 );
 
-fn temp_workspace(files: &[(&str, &str)]) -> TempDir {
-    let workspace = TempDir::new().expect("created temp dir");
+fn temp_workspace(files: &[(&str, &str)]) -> Utf8TempDir {
+    let workspace = Utf8TempDir::new().expect("created temp dir");
     for (path, contents) in files {
         let path = workspace.path().join(path);
         let parent = path.parent().expect("file path has a parent");
@@ -46,7 +46,7 @@ fn temp_workspace(files: &[(&str, &str)]) -> TempDir {
     workspace
 }
 
-fn cargo_hakari(workspace: &TempDir) -> Command {
+fn cargo_hakari(workspace: &Utf8TempDir) -> Command {
     let mut command = Command::new(cargo_bin!("cargo-hakari"))
         .arg("hakari")
         .current_dir(workspace.path())

@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use crate::common::GuppyCargoCommon;
+use camino_tempfile::Utf8TempDir;
 use guppy::graph::{PackageGraph, cargo::CargoResolverVersion};
 use guppy_cmdlib::CargoMetadataOptions;
 use proptest::prelude::*;
 use std::{env, io::Write, path::Path, sync::LazyLock};
-use tempfile::TempDir;
 
 // ---
 // Paths to fixtures, relative to the cargo-compare directory (the one with Cargo.toml)
@@ -24,7 +24,7 @@ pub struct Fixture {
     graph: PackageGraph,
     resolver: CargoResolverVersion,
     // Held on to to keep the temp dir around for the duration of the test.
-    _temp_dir: Option<TempDir>,
+    _temp_dir: Option<Utf8TempDir>,
 }
 
 macro_rules! define_fixture {
@@ -55,7 +55,7 @@ impl Fixture {
 
         let (temp_dir, workspace_dir) = if let Some(copy_dir) = copy_dir {
             // Create a temp dir and copy the files over.
-            let temp_dir = tempfile::Builder::new()
+            let temp_dir = camino_tempfile::Builder::new()
                 .prefix("cargo-compare")
                 .tempdir()
                 .expect("tempdir created");
@@ -74,7 +74,7 @@ impl Fixture {
             // need to use the parent.)
             let relpath = pathdiff::diff_paths(&orig_workspace_dir, copy_from.parent().unwrap())
                 .expect("both paths are absolute");
-            let workspace_dir = temp_dir.path().join(relpath);
+            let workspace_dir = temp_dir.path().as_std_path().join(relpath);
             let workspace_dir = workspace_dir.canonicalize().unwrap_or_else(|err| {
                 panic!(
                     "new workspace_dir {} canonicalized: {}",

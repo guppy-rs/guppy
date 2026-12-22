@@ -4,6 +4,7 @@
 //! Support for comparing Cargo and Guppy.
 
 use crate::{check::CheckOpts, diff::DiffOpts};
+use camino_tempfile::Utf8TempDir;
 use clap::Parser;
 use color_eyre::eyre::Result;
 use either::Either;
@@ -12,7 +13,6 @@ use std::{
     env,
     path::{Path, PathBuf},
 };
-use tempfile::TempDir;
 
 pub mod check;
 pub mod common;
@@ -58,14 +58,14 @@ enum Command {
 /// Global context for Cargo comparisons.
 #[derive(Debug)]
 pub struct GlobalContext<'g> {
-    home_dir: Either<TempDir, PathBuf>,
+    home_dir: Either<Utf8TempDir, PathBuf>,
     graph: &'g PackageGraph,
 }
 
 impl<'g> GlobalContext<'g> {
     pub fn new(temp_home: bool, graph: &'g PackageGraph) -> Result<Self> {
         let home = if temp_home {
-            Either::Left(TempDir::new()?)
+            Either::Left(Utf8TempDir::new()?)
         } else {
             Either::Right(env::current_dir()?)
         };
@@ -77,7 +77,7 @@ impl<'g> GlobalContext<'g> {
 
     pub fn home_dir(&self) -> &Path {
         match &self.home_dir {
-            Either::Left(temp_home) => temp_home.path(),
+            Either::Left(temp_home) => temp_home.path().as_std_path(),
             Either::Right(home_dir) => home_dir.as_path(),
         }
     }
