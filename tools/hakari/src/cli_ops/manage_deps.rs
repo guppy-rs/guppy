@@ -103,12 +103,7 @@ impl<'g> HakariBuilder<'g> {
         let mut ops = Vec::with_capacity(2);
         if !add_to.is_empty() {
             ops.push(WorkspaceOp::AddDependency {
-                name: hakari_package.name(),
-                crate_path: hakari_package
-                    .source()
-                    .workspace_path()
-                    .expect("hakari package is in workspace"),
-                version: hakari_package.version(),
+                hakari_package: *hakari_package,
                 dep_format: self.dep_format_version,
                 line_style: self.workspace_hack_line_style,
                 add_to,
@@ -155,12 +150,7 @@ impl<'g> HakariBuilder<'g> {
 
         let op = if !add_to.is_empty() {
             Some(WorkspaceOp::AddDependency {
-                name: hakari_package.name(),
-                version: hakari_package.version(),
-                crate_path: hakari_package
-                    .source()
-                    .workspace_path()
-                    .expect("hakari package is in workspace"),
+                hakari_package: *hakari_package,
                 dep_format: self.dep_format_version,
                 line_style: self.workspace_hack_line_style,
                 add_to,

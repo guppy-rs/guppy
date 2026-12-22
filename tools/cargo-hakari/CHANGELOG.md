@@ -25,6 +25,10 @@ All notable changes to this project will be documented in this file.
   valid UTF-8. In that case, it also now reads the package graph with the
   `cargo` that `CARGO` points to, rather than with `cargo` from `PATH`.
 
+- `cargo hakari manage-deps` now writes the relative path to the workspace-hack
+  crate when a workspace member is outside the workspace root. Previously, it
+  panicked partway through updating manifests.
+
 ## [0.9.39] - 2026-09-19
 
 ### Added

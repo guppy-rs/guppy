@@ -79,9 +79,7 @@ pub(crate) enum WorkspaceOp<'g, 'a> {
         root_files: BTreeMap<Cow<'a, Utf8Path>, Cow<'a, [u8]>>,
     },
     AddDependency {
-        name: &'a str,
-        crate_path: &'a Utf8Path,
-        version: &'a Version,
+        hakari_package: PackageMetadata<'g>,
         dep_format: DepFormatVersion,
         line_style: WorkspaceHackLineStyle,
         add_to: PackageSet<'g>,
@@ -116,23 +114,13 @@ impl<'g> WorkspaceOp<'g, '_> {
                 Self::add_to_root_toml(canonical_workspace_root, &crate_path)
             }
             WorkspaceOp::AddDependency {
-                name,
-                crate_path,
-                version,
+                hakari_package,
                 dep_format,
                 line_style,
                 add_to,
             } => {
-                let crate_path = canonical_rel_path(crate_path, canonical_workspace_root)?;
                 for package in add_to.packages(DependencyDirection::Reverse) {
-                    Self::add_to_cargo_toml(
-                        name,
-                        version,
-                        &crate_path,
-                        *dep_format,
-                        *line_style,
-                        package,
-                    )?;
+                    Self::add_to_cargo_toml(*hakari_package, *dep_format, *line_style, package)?;
                 }
                 Ok(())
             }
@@ -277,9 +265,7 @@ impl<'g> WorkspaceOp<'g, '_> {
     }
 
     fn add_to_cargo_toml(
-        name: &str,
-        version: &Version,
-        crate_path: &Utf8Path,
+        hakari_package: PackageMetadata<'g>,
         dep_format: DepFormatVersion,
         line_style: WorkspaceHackLineStyle,
         package: PackageMetadata<'g>,
@@ -287,17 +273,13 @@ impl<'g> WorkspaceOp<'g, '_> {
         let manifest_path = package.manifest_path();
         let mut doc = read_toml(manifest_path)?;
 
-        let package_path = package
-            .source()
-            .workspace_path()
-            .expect("package should be in workspace");
-        // Find the location of the new path (relative) with respect to the package path.
-        let path = pathdiff::diff_utf8_paths(crate_path, package_path)
-            .expect("both new_path and package_path are relative");
+        assert!(package.in_workspace(), "package should be in workspace");
+        let rel_path = relative_dep_path(hakari_package.manifest_path(), manifest_path);
 
-        let path_table = Self::inline_table_for_add(version, dep_format, line_style, &path);
+        let path_table =
+            Self::inline_table_for_add(hakari_package.version(), dep_format, line_style, &rel_path);
 
-        add_dependency_to_document(&mut doc, name, path_table)
+        add_dependency_to_document(&mut doc, hakari_package.name(), path_table)
             .map_err(|error| ApplyError::new(manifest_path, ApplyErrorKind::NotATable { error }))?;
 
         write_document(&doc, manifest_path)
@@ -550,6 +532,20 @@ fn with_forward_slashes(path: &Utf8Path) -> Utf8PathBuf {
 // ---
 // Path functions
 // ---
+
+fn relative_dep_path(
+    target_manifest_path: &Utf8Path,
+    base_manifest_path: &Utf8Path,
+) -> Utf8PathBuf {
+    let target_dir = target_manifest_path
+        .parent()
+        .expect("manifest path should have a parent");
+    let base_dir = base_manifest_path
+        .parent()
+        .expect("manifest path should have a parent");
+    pathdiff::diff_utf8_paths(target_dir, base_dir)
+        .expect("manifest dirs are absolute and normalized")
+}
 
 fn canonical_rel_path(
     path: &Utf8Path,
@@ -850,19 +846,21 @@ impl fmt::Display for WorkspaceOpsDisplay<'_, '_, '_> {
                     }
                 }
                 WorkspaceOp::AddDependency {
-                    name,
-                    version,
-                    crate_path,
+                    hakari_package,
                     dep_format: _,
                     line_style: _,
                     add_to,
                 } => {
+                    let crate_path = hakari_package
+                        .source()
+                        .workspace_path()
+                        .expect("hakari package is in workspace");
                     writeln!(
                         f,
                         "* {} {} v{} (at path {}) to packages:",
                         "add or update dependency".style(self.styles.add_bold_style),
-                        name.style(self.styles.add_style),
-                        version.style(self.styles.add_style),
+                        hakari_package.name().style(self.styles.add_style),
+                        hakari_package.version().style(self.styles.add_style),
                         crate_path.style(self.styles.add_style),
                     )?;
                     for (name, path) in package_names_paths(add_to) {
@@ -1676,6 +1674,34 @@ members = [
                 document.to_string(),
                 "workspace-hack.workspace = true\n",
                 "workspace dep matches"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn relative_dep_path_unix() {
+        for (target, base, expected) in [
+            (
+                "/repo/rust/workspace-hack/Cargo.toml",
+                "/repo/rust/crates/foo/Cargo.toml",
+                "../../workspace-hack",
+            ),
+            (
+                "/repo/rust/workspace-hack/Cargo.toml",
+                "/repo/packages/app/Cargo.toml",
+                "../../rust/workspace-hack",
+            ),
+            (
+                "/repo/rust/workspace-hack/Cargo.toml",
+                "/repo/Cargo.toml",
+                "rust/workspace-hack",
+            ),
+        ] {
+            assert_eq!(
+                relative_dep_path(Utf8Path::new(target), Utf8Path::new(base)).as_str(),
+                expected,
+                "target={target}, base={base}",
             );
         }
     }
