@@ -141,6 +141,12 @@ impl<'g> CargoSetBuildState<'g> {
             .package_graph
             .query_from_parts(target_ixs, DependencyDirection::Forward);
 
+        // Note the initials of each query, since only their dev-dependencies are
+        // followed. This has to come before step 2, which adds the proc macros
+        // and build dependencies it finds to host_ixs.
+        let target_initials = target_query.initials().clone();
+        let host_initials = PackageSet::from_ixs(graph.package_graph, host_ixs.iter().copied());
+
         // 1. Build the intermediate set containing the features for any possible package that can
         // be built, including features-only packages.
         let initials_plus_features_only = initials.union(&features_only);
@@ -214,7 +220,8 @@ impl<'g> CargoSetBuildState<'g> {
                 return false;
             }
 
-            let cargo_cx = CargoLinkContext::new(cx, BuildPlatform::Target, &self.opts);
+            let cargo_cx =
+                CargoLinkContext::new(cx, &target_initials, BuildPlatform::Target, &self.opts);
             let accepted = visitor
                 .as_mut()
                 .map(|r| r.visit_link(&cargo_cx, link))
@@ -284,7 +291,8 @@ impl<'g> CargoSetBuildState<'g> {
                     return false;
                 }
 
-                let cargo_cx = CargoLinkContext::new(cx, BuildPlatform::Host, &self.opts);
+                let cargo_cx =
+                    CargoLinkContext::new(cx, &host_initials, BuildPlatform::Host, &self.opts);
                 let accepted = visitor
                     .as_mut()
                     .map(|r| r.visit_link(&cargo_cx, link))
@@ -295,7 +303,8 @@ impl<'g> CargoSetBuildState<'g> {
 
                 // All relevant nodes in host_ixs have already been added to host_direct_deps at [a].
 
-                // Dev-dependencies are only considered if `from` is an initial.
+                // Dev-dependencies are only considered if `from` is in
+                // host_initials, not if it was only found in step 2.
                 let consider_dev = cargo_cx.considers_dev_deps(&link);
                 let consider_build = cargo_cx.considers_build_deps(&link);
 

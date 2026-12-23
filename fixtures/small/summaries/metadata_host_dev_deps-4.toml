@@ -1,0 +1,32 @@
+# This summary was @generated. To regenerate, run:
+#   cargo run -p fixture-manager -- generate-summaries --fixture metadata_host_dev_deps
+
+[metadata]
+resolver = 'install'
+include-dev = false
+initials-platform = 'standard'
+host-platform = []
+
+[[metadata.target-platform]]
+triple = 'mips-unknown-linux-gnu'
+target-features = ['sse3', 'xsave', 'xsavec']
+flags = ['abc']
+
+[[metadata.target-platform]]
+triple = 'i686-linux-android'
+target-features = 'unknown'
+flags = ['abc']
+
+[[target-package]]
+name = 'app'
+version = '0.1.0'
+workspace-path = 'app'
+status = 'initial'
+features = []
+
+[[host-package]]
+name = 'pm'
+version = '0.1.0'
+workspace-path = 'pm'
+status = 'initial'
+features = []

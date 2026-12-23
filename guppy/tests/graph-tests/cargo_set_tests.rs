@@ -23,9 +23,10 @@ struct CargoLinkVisitorForTesting<'a, 'g> {
     /// Optional filter of `link`s.  If `None`, then all links are accepted.
     link_filter: Option<&'a dyn Fn(PackageLink<'g>) -> bool>,
 
-    /// The value of `CargoOptions::set_include_dev` the visitor expects to be
-    /// used with, for checking `CargoLinkContext::considers_dev_deps`.
-    include_dev: bool,
+    /// The name of the initial package if the visitor expects to be used with
+    /// `CargoOptions::set_include_dev`, for checking
+    /// `CargoLinkContext::considers_dev_deps`.
+    include_dev_of: Option<&'a str>,
 
     /// The `trace` field stores `link`s that were passed to `fn visit_link`.
     /// The links are formatted as `"foo@1.2.3 => bar@4.5.6"`.
@@ -41,7 +42,7 @@ impl<'a, 'g> CargoLinkVisitorForTesting<'a, 'g> {
     fn new() -> Self {
         Self {
             link_filter: None,
-            include_dev: false,
+            include_dev_of: None,
             trace: vec![],
             platform_trace: vec![],
         }
@@ -50,16 +51,16 @@ impl<'a, 'g> CargoLinkVisitorForTesting<'a, 'g> {
     fn with_filter(f: &'a impl Fn(PackageLink<'g>) -> bool) -> Self {
         Self {
             link_filter: Some(f),
-            include_dev: false,
+            include_dev_of: None,
             trace: vec![],
             platform_trace: vec![],
         }
     }
 
-    fn with_include_dev(include_dev: bool) -> Self {
+    fn with_include_dev_of(initial: &'a str) -> Self {
         Self {
             link_filter: None,
-            include_dev,
+            include_dev_of: Some(initial),
             trace: vec![],
             platform_trace: vec![],
         }
@@ -98,7 +99,7 @@ impl<'g> CargoLinkVisitor<'g> for CargoLinkVisitorForTesting<'_, 'g> {
         );
         assert_eq!(
             cx.considers_dev_deps(&link),
-            self.include_dev && cx.package_context().starts_from_initial(&link),
+            self.include_dev_of == Some(link.from().name()),
             "considers_dev_deps for {link_str}",
         );
         assert_eq!(
@@ -411,7 +412,7 @@ fn test_cargo_link_visitor_build_platforms() {
 
 #[test]
 fn test_cargo_link_visitor_include_dev() {
-    let mut visitor = CargoLinkVisitorForTesting::with_include_dev(true);
+    let mut visitor = CargoLinkVisitorForTesting::with_include_dev_of("testcrate");
     let mut cargo_options = CargoOptions::new();
     cargo_options.set_include_dev(true);
     let cargo_set = cargo_set_with_visitor_and_options(
@@ -487,6 +488,119 @@ fn test_initials_platform_host_include_dev() {
         assert!(
             missing.is_empty(),
             "for {resolver:?}, host direct deps are a subset of host features: {missing:?}",
+        );
+    }
+}
+
+/// Dev-dependencies should only be followed for initials.
+///
+/// The `host-dev-deps` fixture has these dependencies:
+///
+/// ```text
+/// app --[build]--> builddep --> lib --[dev]--> lib-devdep
+///  |                             |
+///  |                            [dev]
+///  |                             v
+///  +---------------------------> pm --[dev]--> pm-devdep
+/// ```
+///
+/// `pm` is a proc macro.
+#[test]
+fn test_host_dev_deps() {
+    struct Case {
+        // Inputs
+        initials: &'static [&'static str],
+        platform: InitialsPlatform,
+        // Expected links
+        target_links: &'static [&'static str],
+        host_links: &'static [&'static str],
+    }
+
+    let cases = [
+        // pm and lib are only built as dependencies.
+        Case {
+            initials: &["app"],
+            platform: InitialsPlatform::Standard,
+            target_links: &["app@0.1.0 => builddep@0.1.0", "app@0.1.0 => pm@0.1.0"],
+            host_links: &["builddep@0.1.0 => lib@0.1.0"],
+        },
+        Case {
+            initials: &["pm"],
+            platform: InitialsPlatform::Standard,
+            target_links: &[],
+            host_links: &["pm@0.1.0 => pm-devdep@0.1.0"],
+        },
+        Case {
+            initials: &["pm"],
+            platform: InitialsPlatform::ProcMacrosOnTarget,
+            target_links: &["pm@0.1.0 => pm-devdep@0.1.0"],
+            host_links: &["pm@0.1.0 => pm-devdep@0.1.0"],
+        },
+        // pm is only built as a dev-dependency of lib.
+        Case {
+            initials: &["lib"],
+            platform: InitialsPlatform::Standard,
+            target_links: &["lib@0.1.0 => lib-devdep@0.1.0", "lib@0.1.0 => pm@0.1.0"],
+            host_links: &[],
+        },
+        Case {
+            initials: &["lib"],
+            platform: InitialsPlatform::Host,
+            target_links: &[],
+            host_links: &["lib@0.1.0 => lib-devdep@0.1.0", "lib@0.1.0 => pm@0.1.0"],
+        },
+        // pm is both an initial and a dependency of app.
+        Case {
+            initials: &["app", "pm"],
+            platform: InitialsPlatform::Standard,
+            target_links: &["app@0.1.0 => builddep@0.1.0", "app@0.1.0 => pm@0.1.0"],
+            host_links: &["builddep@0.1.0 => lib@0.1.0", "pm@0.1.0 => pm-devdep@0.1.0"],
+        },
+        // lib is in both passes: the target pass because it's an initial, and the
+        // host pass because app's build script uses it, through builddep.
+        Case {
+            initials: &["app", "lib"],
+            platform: InitialsPlatform::Standard,
+            target_links: &[
+                "app@0.1.0 => builddep@0.1.0",
+                "app@0.1.0 => pm@0.1.0",
+                "lib@0.1.0 => lib-devdep@0.1.0",
+                "lib@0.1.0 => pm@0.1.0",
+            ],
+            host_links: &["builddep@0.1.0 => lib@0.1.0"],
+        },
+    ];
+
+    let graph = JsonFixture::metadata_host_dev_deps().graph();
+    for case in cases {
+        let mut cargo_options = CargoOptions::new();
+        cargo_options
+            .set_include_dev(true)
+            .set_initials_platform(case.platform);
+        let cargo_set = graph
+            .resolve_workspace_names(case.initials)
+            .unwrap()
+            .to_feature_set(StandardFeatures::Default)
+            .into_cargo_set(&cargo_options)
+            .unwrap();
+
+        let target_links = cargo_set
+            .target_links()
+            .chain(cargo_set.proc_macro_links())
+            .chain(cargo_set.build_dep_links());
+        assert_eq!(
+            links_to_strings(target_links),
+            case.target_links,
+            "target links for {:?} with {:?}",
+            case.initials,
+            case.platform
+        );
+        assert_eq!(
+            links_to_strings(cargo_set.host_links()),
+            case.host_links,
+            "host links for {:?} with {:?}",
+            case.initials,
+            case.platform
         );
     }
 }

@@ -538,14 +538,6 @@ status = 'direct'
 features = []
 
 [[host-package]]
-name = 'tracing-subscriber'
-version = '0.3.17'
-crates-io = true
-status = 'direct'
-features = ['alloc', 'ansi', 'default', 'env-filter', 'fmt', 'matchers', 'nu-ansi-term', 'once_cell', 'regex', 'registry', 'sharded-slab', 'smallvec', 'std', 'thread_local', 'tracing', 'tracing-log']
-optional-deps = ['matchers', 'nu-ansi-term', 'once_cell', 'regex', 'sharded-slab', 'smallvec', 'thread_local', 'tracing', 'tracing-log']
-
-[[host-package]]
 name = 'trunk'
 version = '0.17.5'
 crates-io = true
@@ -4781,6 +4773,14 @@ version = '0.1.3'
 crates-io = true
 status = 'transitive'
 features = ['log-tracer', 'std']
+
+[[host-package]]
+name = 'tracing-subscriber'
+version = '0.3.17'
+crates-io = true
+status = 'transitive'
+features = ['alloc', 'ansi', 'default', 'env-filter', 'fmt', 'matchers', 'nu-ansi-term', 'once_cell', 'regex', 'registry', 'sharded-slab', 'smallvec', 'std', 'thread_local', 'tracing', 'tracing-log']
+optional-deps = ['matchers', 'nu-ansi-term', 'once_cell', 'regex', 'sharded-slab', 'smallvec', 'thread_local', 'tracing', 'tracing-log']
 
 [[host-package]]
 name = 'trust-dns-proto'

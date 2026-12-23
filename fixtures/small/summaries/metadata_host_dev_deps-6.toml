@@ -1,0 +1,27 @@
+# This summary was @generated. To regenerate, run:
+#   cargo run -p fixture-manager -- generate-summaries --fixture metadata_host_dev_deps
+
+[metadata]
+resolver = '1'
+include-dev = true
+initials-platform = 'proc-macros-on-target'
+
+[metadata.host-platform]
+spec = 'always'
+
+[metadata.target-platform]
+spec = 'always'
+
+[[target-package]]
+name = 'lib-devdep'
+version = '0.1.0'
+workspace-path = 'lib-devdep'
+status = 'initial'
+features = []
+
+[[target-package]]
+name = 'pm-devdep'
+version = '0.1.0'
+workspace-path = 'pm-devdep'
+status = 'initial'
+features = []
