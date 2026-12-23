@@ -85,6 +85,13 @@ status = 'initial'
 features = []
 
 [[host-package]]
+name = 'accumulator'
+version = '0.1.0'
+workspace-path = 'storage/accumulator'
+status = 'workspace'
+features = ['default']
+
+[[host-package]]
 name = 'admission-control-proto'
 version = '0.1.0'
 workspace-path = 'admission_control/admission-control-proto'
@@ -120,23 +127,37 @@ status = 'workspace'
 features = []
 
 [[host-package]]
+name = 'debug-interface'
+version = '0.1.0'
+workspace-path = 'common/debug-interface'
+status = 'workspace'
+features = []
+
+[[host-package]]
 name = 'executable-helpers'
 version = '0.1.0'
 workspace-path = 'common/executable-helpers'
 status = 'workspace'
-features = []
+features = ['default']
 
 [[host-package]]
 name = 'executor'
 version = '0.1.0'
 workspace-path = 'executor'
 status = 'workspace'
-features = []
+features = ['default']
 
 [[host-package]]
 name = 'generate-keypair'
 version = '0.1.0'
 workspace-path = 'config/generate-keypair'
+status = 'workspace'
+features = []
+
+[[host-package]]
+name = 'grpc-helpers'
+version = '0.1.0'
+workspace-path = 'common/grpc-helpers'
 status = 'workspace'
 features = []
 
@@ -151,6 +172,13 @@ features = ['default']
 name = 'ir-to-bytecode-syntax'
 version = '0.1.0'
 workspace-path = 'language/compiler/ir-to-bytecode/syntax'
+status = 'workspace'
+features = ['default']
+
+[[host-package]]
+name = 'jellyfish-merkle'
+version = '0.1.0'
+workspace-path = 'storage/jellyfish-merkle'
 status = 'workspace'
 features = ['default']
 
@@ -262,6 +290,20 @@ status = 'workspace'
 features = ['default']
 
 [[host-package]]
+name = 'libradb'
+version = '0.1.0'
+workspace-path = 'storage/libradb'
+status = 'workspace'
+features = ['default']
+
+[[host-package]]
+name = 'schemadb'
+version = '0.1.0'
+workspace-path = 'storage/schemadb'
+status = 'workspace'
+features = []
+
+[[host-package]]
 name = 'scratchpad'
 version = '0.1.0'
 workspace-path = 'storage/scratchpad'
@@ -279,6 +321,13 @@ features = ['default']
 name = 'storage-client'
 version = '0.1.0'
 workspace-path = 'storage/storage-client'
+status = 'workspace'
+features = ['default']
+
+[[host-package]]
+name = 'storage-service'
+version = '0.1.0'
+workspace-path = 'storage/storage-service'
 status = 'workspace'
 features = ['default']
 
@@ -349,6 +398,13 @@ optional-deps = ['backtrace-sys', 'serde']
 [[host-package]]
 name = 'bech32'
 version = '0.6.0'
+crates-io = true
+status = 'direct'
+features = []
+
+[[host-package]]
+name = 'bincode'
+version = '1.1.4'
 crates-io = true
 status = 'direct'
 features = []
@@ -538,6 +594,13 @@ status = 'direct'
 features = []
 
 [[host-package]]
+name = 'num-derive'
+version = '0.2.5'
+crates-io = true
+status = 'direct'
+features = []
+
+[[host-package]]
 name = 'num-traits'
 version = '0.2.8'
 crates-io = true
@@ -676,6 +739,13 @@ status = 'direct'
 features = []
 
 [[host-package]]
+name = 'rocksdb'
+version = '0.3.0'
+source = 'git+https://github.com/pingcap/rust-rocksdb.git?rev=3cd18c44d160a3cdba586d6502d51b7cc67efc59#3cd18c44d160a3cdba586d6502d51b7cc67efc59'
+status = 'direct'
+features = ['default']
+
+[[host-package]]
 name = 'rust-crypto'
 version = '0.2.36'
 crates-io = true
@@ -695,7 +765,7 @@ name = 'rusty-fork'
 version = '0.2.2'
 crates-io = true
 status = 'direct'
-features = ['timeout', 'wait-timeout']
+features = ['default', 'timeout', 'wait-timeout']
 optional-deps = ['wait-timeout']
 
 [[host-package]]
@@ -777,6 +847,20 @@ version = '0.3.2'
 crates-io = true
 status = 'direct'
 features = ['default']
+
+[[host-package]]
+name = 'strum'
+version = '0.15.0'
+crates-io = true
+status = 'direct'
+features = []
+
+[[host-package]]
+name = 'strum_macros'
+version = '0.15.0'
+crates-io = true
+status = 'direct'
+features = []
 
 [[host-package]]
 name = 'syn'
@@ -963,9 +1047,23 @@ features = ['default', 'lazy_static', 'regex-automata', 'serde', 'serde1', 'serd
 optional-deps = ['lazy_static', 'regex-automata', 'serde']
 
 [[host-package]]
+name = 'build_const'
+version = '0.2.1'
+crates-io = true
+status = 'transitive'
+features = ['default', 'std']
+
+[[host-package]]
 name = 'byte-tools'
 version = '0.3.1'
 crates-io = true
+status = 'transitive'
+features = []
+
+[[host-package]]
+name = 'bzip2-sys'
+version = '0.1.7'
+source = 'git+https://github.com/alexcrichton/bzip2-rs.git#02096d6f16e6b78cde379ce2305e08d2933e23b7'
 status = 'transitive'
 features = []
 
@@ -982,7 +1080,8 @@ name = 'cc'
 version = '1.0.45'
 crates-io = true
 status = 'transitive'
-features = []
+features = ['jobserver', 'num_cpus', 'parallel']
+optional-deps = ['jobserver', 'num_cpus']
 
 [[host-package]]
 name = 'cexpr'
@@ -1042,6 +1141,13 @@ version = '0.7.0'
 crates-io = true
 status = 'transitive'
 features = []
+
+[[host-package]]
+name = 'crc'
+version = '1.8.1'
+crates-io = true
+status = 'transitive'
+features = ['default', 'std']
 
 [[host-package]]
 name = 'crc32fast'
@@ -1401,6 +1507,13 @@ status = 'transitive'
 features = ['default', 'std']
 
 [[host-package]]
+name = 'jobserver'
+version = '0.1.17'
+crates-io = true
+status = 'transitive'
+features = []
+
+[[host-package]]
 name = 'keccak'
 version = '0.1.0'
 crates-io = true
@@ -1422,12 +1535,40 @@ status = 'transitive'
 features = []
 
 [[host-package]]
+name = 'librocksdb_sys'
+version = '0.1.0'
+source = 'git+https://github.com/pingcap/rust-rocksdb.git?rev=3cd18c44d160a3cdba586d6502d51b7cc67efc59#3cd18c44d160a3cdba586d6502d51b7cc67efc59'
+status = 'transitive'
+features = ['default']
+
+[[host-package]]
+name = 'libtitan_sys'
+version = '0.0.1'
+source = 'git+https://github.com/pingcap/rust-rocksdb.git?rev=3cd18c44d160a3cdba586d6502d51b7cc67efc59#3cd18c44d160a3cdba586d6502d51b7cc67efc59'
+status = 'transitive'
+features = ['default']
+
+[[host-package]]
+name = 'libz-sys'
+version = '1.0.25'
+crates-io = true
+status = 'transitive'
+features = ['static']
+
+[[host-package]]
 name = 'lock_api'
 version = '0.1.5'
 crates-io = true
 status = 'transitive'
 features = ['owning_ref']
 optional-deps = ['owning_ref']
+
+[[host-package]]
+name = 'lz4-sys'
+version = '1.8.0'
+source = 'git+https://github.com/busyjay/lz4-rs.git?branch=adjust-build#41509fea212e9ca55c1f6c53d4fd1ddf28cdf689'
+status = 'transitive'
+features = []
 
 [[host-package]]
 name = 'matches'
@@ -2040,6 +2181,13 @@ status = 'transitive'
 features = ['default', 'std']
 
 [[host-package]]
+name = 'snappy-sys'
+version = '0.1.0'
+source = 'git+https://github.com/busyjay/rust-snappy.git?branch=static-link#8c12738bad811397600455d6982aff754ea2ac44'
+status = 'transitive'
+features = []
+
+[[host-package]]
 name = 'spin'
 version = '0.5.2'
 crates-io = true
@@ -2372,3 +2520,10 @@ version = '2.0.1'
 crates-io = true
 status = 'transitive'
 features = []
+
+[[host-package]]
+name = 'zstd-sys'
+version = '1.4.13+zstd.1.4.3'
+source = 'git+https://github.com/gyscos/zstd-rs.git#7f77d0984a746a944588f41045a14dd60b5f496b'
+status = 'transitive'
+features = ['default', 'legacy']
