@@ -303,7 +303,11 @@ mod platform_impl {
 
 mod target_features_impl {
     use super::*;
-    use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
+    use serde::{
+        Deserializer, Serializer,
+        de::{self, SeqAccess, Unexpected, Visitor, value::SeqAccessDeserializer},
+    };
+    use std::fmt;
 
     impl Serialize for TargetFeaturesSummary {
         fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
@@ -323,29 +327,39 @@ mod target_features_impl {
         where
             D: Deserializer<'de>,
         {
-            let d = TargetFeaturesDeserialize::deserialize(deserializer)?;
-            match d {
-                TargetFeaturesDeserialize::String(target_features) => {
-                    match target_features.as_str() {
-                        "unknown" => Ok(TargetFeaturesSummary::Unknown),
-                        "all" => Ok(TargetFeaturesSummary::All),
-                        other => Err(D::Error::custom(format!(
-                            "unknown string for target features: {other}",
-                        ))),
-                    }
-                }
-                TargetFeaturesDeserialize::List(target_features) => {
-                    Ok(TargetFeaturesSummary::Features(target_features))
-                }
-            }
+            deserializer.deserialize_any(TargetFeaturesSummaryVisitor)
         }
     }
 
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum TargetFeaturesDeserialize {
-        String(String),
-        List(BTreeSet<String>),
+    // This is a hand-written visitor and not serde(untagged) for better error
+    // messages.
+    struct TargetFeaturesSummaryVisitor;
+
+    impl<'de> Visitor<'de> for TargetFeaturesSummaryVisitor {
+        type Value = TargetFeaturesSummary;
+
+        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str(r#""unknown", "all", or a list of target features such as ["sse2"]"#)
+        }
+
+        fn visit_str<E>(self, target_features: &str) -> Result<Self::Value, E>
+        where
+            E: de::Error,
+        {
+            match target_features {
+                "unknown" => Ok(TargetFeaturesSummary::Unknown),
+                "all" => Ok(TargetFeaturesSummary::All),
+                other => Err(E::invalid_value(Unexpected::Str(other), &self)),
+            }
+        }
+
+        fn visit_seq<A>(self, seq: A) -> Result<Self::Value, A::Error>
+        where
+            A: SeqAccess<'de>,
+        {
+            let features = BTreeSet::deserialize(SeqAccessDeserializer::new(seq))?;
+            Ok(TargetFeaturesSummary::Features(features))
+        }
     }
 }
 
@@ -639,7 +653,7 @@ mod tests {
             ),
             (
                 r#"platform = { triple = "x86_64-unknown-linux-gnu", target-features = "bogus" }"#,
-                "unknown string for target features: bogus",
+                r#"invalid value: string "bogus", expected "unknown", "all", or a list"#,
             ),
             (
                 "platform = 5",
@@ -656,6 +670,102 @@ mod tests {
             assert!(
                 message.contains(expected),
                 "for input {input}: error `{message}` contains `{expected}`",
+            );
+        }
+    }
+
+    #[derive(Debug, Deserialize, Eq, PartialEq)]
+    #[serde(rename_all = "kebab-case")]
+    struct TargetFeaturesWrapper {
+        target_features: TargetFeaturesSummary,
+    }
+
+    #[test]
+    fn target_features_deserialize_valid() {
+        fn features(names: &[&str]) -> TargetFeaturesSummary {
+            TargetFeaturesSummary::Features(names.iter().map(|name| name.to_string()).collect())
+        }
+
+        // Each value in this list is written the same way in TOML and JSON, so
+        // we don't need to define separate serializations for each.
+        for (value, target_features) in [
+            (r#""unknown""#, TargetFeaturesSummary::Unknown),
+            (r#""all""#, TargetFeaturesSummary::All),
+            (r#""\u0061ll""#, TargetFeaturesSummary::All),
+            ("[]", features(&[])),
+            (r#"["sse2"]"#, features(&["sse2"])),
+            (r#"["\u0073se2"]"#, features(&["sse2"])),
+            (r#"["sse2", "avx", "sse2"]"#, features(&["avx", "sse2"])),
+            (
+                r#"["all", "unknown", ""]"#,
+                features(&["", "all", "unknown"]),
+            ),
+        ] {
+            let expected = TargetFeaturesWrapper { target_features };
+
+            let toml = format!("target-features = {value}");
+            let actual: TargetFeaturesWrapper =
+                toml::from_str(&toml).unwrap_or_else(|err| panic!("input {toml} is valid: {err}"));
+            assert_eq!(actual, expected, "for input: {toml}");
+
+            let json = format!(r#"{{ "target-features": {value} }}"#);
+            let actual: TargetFeaturesWrapper = serde_json::from_str(&json)
+                .unwrap_or_else(|err| panic!("input {json} is valid: {err}"));
+            assert_eq!(actual, expected, "for input: {json}");
+
+            // Also check going through `serde_json::Value`, which passes in
+            // owned strings.
+            let json_value: serde_json::Value =
+                serde_json::from_str(&json).expect("input is valid JSON");
+            let actual: TargetFeaturesWrapper = serde_json::from_value(json_value)
+                .unwrap_or_else(|err| panic!("JSON value {json} is valid: {err}"));
+            assert_eq!(actual, expected, "for JSON value: {json}");
+        }
+    }
+
+    #[test]
+    fn target_features_deserialize_errors() {
+        const EXPECTED: &str =
+            r#"expected "unknown", "all", or a list of target features such as ["sse2"]"#;
+
+        for (value, expected) in [
+            (
+                r#""sse2""#,
+                format!(r#"invalid value: string "sse2", {EXPECTED}"#),
+            ),
+            (r#""""#, format!(r#"invalid value: string "", {EXPECTED}"#)),
+            (
+                r#""All""#,
+                format!(r#"invalid value: string "All", {EXPECTED}"#),
+            ),
+            ("5", format!("invalid type: integer `5`, {EXPECTED}")),
+            ("true", format!("invalid type: boolean `true`, {EXPECTED}")),
+            ("{}", format!("invalid type: map, {EXPECTED}")),
+            (
+                r#"["sse2", 5]"#,
+                "invalid type: integer `5`, expected a string".to_owned(),
+            ),
+            (
+                r#"[["sse2"]]"#,
+                "invalid type: sequence, expected a string".to_owned(),
+            ),
+        ] {
+            let toml = format!("target-features = {value}");
+            let message = toml::from_str::<TargetFeaturesWrapper>(&toml)
+                .expect_err("TOML input rejected")
+                .to_string();
+            assert!(
+                message.contains(&expected),
+                "for input {toml}: error `{message}` contains `{expected}`",
+            );
+
+            let json = format!(r#"{{ "target-features": {value} }}"#);
+            let message = serde_json::from_str::<TargetFeaturesWrapper>(&json)
+                .expect_err("JSON input rejected")
+                .to_string();
+            assert!(
+                message.contains(&expected),
+                "for input {json}: error `{message}` contains `{expected}`",
             );
         }
     }
