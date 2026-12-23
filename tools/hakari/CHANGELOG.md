@@ -7,6 +7,18 @@
 
 - `cli_ops::ApplyError` now reports what went wrong through
   a new `ApplyErrorKind` enum.
+- The platform indexes in `internals::OutputKey` and `internals::ComputedMap`
+  are now separate types rather than `Option<usize>`:
+  - `OutputKey::platform_idx` is now `OutputKey::platform`, an `OutputPlatform`.
+    There is one output platform per distinct triple, so a triple that is passed
+    to `HakariBuilder::set_platforms` more than once now has one set of entries
+    in `Hakari::output_map`. The generated TOML is unchanged.
+  - The keys of `ComputedMap` include an `InputPlatform`. There is one input
+    platform for each platform passed to `HakariBuilder::set_platforms`.
+
+  To look up an index, use the new `Hakari::output_triple` and
+  `Hakari::input_platform` methods instead of
+  `HakariBuilder::platforms().nth(idx)`.
 
 ### Fixed
 

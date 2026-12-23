@@ -13,16 +13,16 @@ mod simplify;
 #[cfg(feature = "cli-support")]
 pub use display::HakariExplainDisplay;
 
-use crate::{Hakari, explain::simplify::*};
+use crate::{
+    Hakari,
+    explain::simplify::*,
+    platforms::{InputPlatform, PlatformMap},
+};
 use guppy::{
     PackageId,
     graph::{PackageGraph, PackageMetadata, cargo::BuildPlatform, feature::StandardFeatures},
 };
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    sync::Arc,
-};
-use target_spec::Platform;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The result of a Hakari explain query.
 ///
@@ -33,7 +33,7 @@ pub struct HakariExplain<'g, 'a> {
     graph: &'g PackageGraph,
     metadata: PackageMetadata<'g>,
     #[cfg_attr(not(feature = "cli-support"), allow(dead_code))]
-    platforms: &'a [Arc<Platform>],
+    platforms: &'a PlatformMap,
     target_map: ExplainMap<'g, 'a>,
     host_map: ExplainMap<'g, 'a>,
 }
@@ -45,7 +45,7 @@ struct ExplainInner<'g> {
     #[cfg_attr(not(feature = "cli-support"), allow(dead_code))]
     workspace_packages: BTreeMap<&'g PackageId, ExplainInnerValue<'g>>,
     #[cfg_attr(not(feature = "cli-support"), allow(dead_code))]
-    fixup_platforms: Vec<Simple<Option<usize>>>,
+    fixup_platforms: Vec<Simple<InputPlatform>>,
 }
 
 #[derive(Clone, Debug)]
@@ -57,7 +57,7 @@ struct ExplainInnerValue<'g> {
     sets: Vec<(
         Simple<bool>,
         Simple<StandardFeatures>,
-        Simple<Option<usize>>,
+        Simple<InputPlatform>,
     )>,
 }
 
@@ -82,8 +82,8 @@ impl<'g, 'a> HakariExplain<'g, 'a> {
     fn simplify_map(hakari: &'a Hakari<'g>, map: IntermediateMap<'g, 'a>) -> ExplainMap<'g, 'a> {
         const STANDARD_FEATURES_COUNT: usize = 3;
         const INCLUDE_DEV_COUNT: usize = 2;
-        // +1 for the None case
-        let platform_count = hakari.builder.platforms.len() + 1;
+        // +1 for the Always case
+        let platform_count = hakari.builder.platforms.inputs().len() + 1;
 
         map.into_iter()
             .map(|(features, inner)| {
@@ -144,13 +144,13 @@ type IntermediateMap<'g, 'a> = BTreeMap<&'a BTreeSet<&'g str>, IntermediateInner
 #[derive(Debug, Default)]
 struct IntermediateInner<'g> {
     workspace_packages: BTreeMap<&'g PackageId, IntermediateInnerValue<'g>>,
-    fixup_platforms: BTreeSet<Option<usize>>,
+    fixup_platforms: BTreeSet<InputPlatform>,
 }
 
 #[derive(Debug)]
 struct IntermediateInnerValue<'g> {
     metadata: PackageMetadata<'g>,
-    sets: BTreeSet<(bool, StandardFeatures, Option<usize>)>,
+    sets: BTreeSet<(bool, StandardFeatures, InputPlatform)>,
 }
 
 impl<'g, 'a> ExplainIntermediate<'g, 'a> {
@@ -159,9 +159,13 @@ impl<'g, 'a> ExplainIntermediate<'g, 'a> {
         let mut host_map: IntermediateMap<'g, 'a> = BTreeMap::new();
 
         // Look at the computed map to figure out which packages are built.
-        let platform_idxs =
-            std::iter::once(None).chain((0..=hakari.builder.platforms.len()).map(Some));
-        let map_keys = platform_idxs.map(|idx| (idx, dep_id));
+        let configured_platforms = hakari
+            .builder
+            .platforms
+            .inputs()
+            .map(|(idx, _)| InputPlatform::Platform(idx));
+        let platforms = std::iter::once(InputPlatform::Always).chain(configured_platforms);
+        let map_keys = platforms.map(|platform| (platform, dep_id));
 
         for (platform, package_id) in map_keys {
             let computed_value = match hakari.computed_map.get(&(platform, package_id)) {

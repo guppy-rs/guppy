@@ -1,7 +1,7 @@
 // Copyright (c) The cargo-guppy Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use crate::explain::HakariExplain;
+use crate::{explain::HakariExplain, platforms::InputPlatform};
 use guppy::graph::{DependencyDirection, feature::StandardFeatures};
 use itertools::Itertools;
 use owo_colors::{OwoColorize, Style};
@@ -31,17 +31,18 @@ impl<'g, 'a, 'explain> HakariExplainDisplay<'g, 'a, 'explain> {
         self
     }
 
-    fn display_platform_str(
-        &self,
-        platform_idx: Option<usize>,
-        f: &mut fmt::Formatter,
-    ) -> fmt::Result {
-        match platform_idx {
-            Some(idx) => {
-                let triple_str = self.explain.platforms[idx].triple_str();
+    fn display_platform_str(&self, platform: InputPlatform, f: &mut fmt::Formatter) -> fmt::Result {
+        match platform {
+            InputPlatform::Platform(idx) => {
+                let platform = self
+                    .explain
+                    .platforms
+                    .input_platform(idx)
+                    .expect("computed map's platforms are from this builder");
+                let triple_str = platform.triple_str();
                 write!(f, "{}", triple_str.style(self.styles.platform_style))
             }
-            None => write!(f, "all"),
+            InputPlatform::Always => write!(f, "all"),
         }
     }
 }
@@ -80,7 +81,7 @@ impl fmt::Display for HakariExplainDisplay<'_, '_, '_> {
 
                     let name = inner_value.metadata.name();
                     let name_display = name.style(self.styles.package_name_style);
-                    for (idx, (include_dev, standard_features, platform_idx)) in
+                    for (idx, (include_dev, standard_features, platform)) in
                         inner_value.sets.iter().enumerate()
                     {
                         let include_dev_display =
@@ -106,9 +107,9 @@ impl fmt::Display for HakariExplainDisplay<'_, '_, '_> {
                             },
                         );
 
-                        let platform_display = platform_idx
-                            .display_with(&self.styles.star_style, |&platform_idx, f| {
-                                self.display_platform_str(platform_idx, f)
+                        let platform_display = platform
+                            .display_with(&self.styles.star_style, |&platform, f| {
+                                self.display_platform_str(platform, f)
                             });
 
                         let mut row = Row::new();
@@ -125,7 +126,7 @@ impl fmt::Display for HakariExplainDisplay<'_, '_, '_> {
                     }
                 }
 
-                for (idx, platform_idx) in inner.fixup_platforms.iter().enumerate() {
+                for (idx, platform) in inner.fixup_platforms.iter().enumerate() {
                     let mut row = Row::new();
                     if idx == 0 {
                         row.add_ansi_cell("post-compute fixup");
@@ -133,9 +134,9 @@ impl fmt::Display for HakariExplainDisplay<'_, '_, '_> {
                         row.add_ansi_cell(DITTO_MARK.style(self.styles.ditto_style));
                     }
 
-                    let platform_display = platform_idx
-                        .display_with(&self.styles.star_style, |&platform_idx, f| {
-                            self.display_platform_str(platform_idx, f)
+                    let platform_display = platform
+                        .display_with(&self.styles.star_style, |&platform, f| {
+                            self.display_platform_str(platform, f)
                         });
 
                     row.add_ansi_cell("-")

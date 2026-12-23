@@ -43,6 +43,7 @@ guppy = { workspace = true, features = ["rayon1"] }
 iddqd.workspace = true
 include_dir = { workspace = true, optional = true, features = ["glob"] }
 indenter = { workspace = true, optional = true }
+indexmap.workspace = true
 itertools.workspace = true
 owo-colors = { workspace = true, optional = true }
 pathdiff = { workspace = true, features = ["camino"] }
@@ -59,6 +60,7 @@ twox-hash.workspace = true
 guppy-workspace-hack.workspace = true
 
 [dev-dependencies]
+camino-tempfile.workspace = true
 fixtures.workspace = true
 
 [features]

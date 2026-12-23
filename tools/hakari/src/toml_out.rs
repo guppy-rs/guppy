@@ -9,6 +9,7 @@ use crate::{
     DepFormatVersion,
     hakari::{HakariBuilder, OutputMap},
     helpers::VersionDisplay,
+    platforms::OutputPlatform,
 };
 use ahash::AHashMap;
 use camino::{Utf8Component, Utf8Path, Utf8PathBuf, Utf8Prefix};
@@ -382,12 +383,16 @@ pub(crate) fn write_toml(
     let mut first_element = true;
 
     for (key, vals) in output_map {
-        let dep_table_parent = match key.platform_idx {
-            Some(idx) => {
+        let dep_table_parent = match key.platform {
+            OutputPlatform::Platform(idx) => {
                 let target_table = get_or_insert_table(document.as_table_mut(), "target");
-                get_or_insert_table(target_table, builder.platforms[idx].triple_str())
+                let triple_str = builder
+                    .platforms
+                    .output_triple(idx)
+                    .expect("output map's platforms are from this builder");
+                get_or_insert_table(target_table, triple_str)
             }
-            None => document.as_table_mut(),
+            OutputPlatform::Always => document.as_table_mut(),
         };
 
         let dep_table = match key.build_platform {
