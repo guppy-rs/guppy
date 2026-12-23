@@ -11,6 +11,16 @@
 
 - With `InitialsPlatform::Host`, versions 2 and 3 of the Cargo feature resolver now follow the dev-dependencies of initials if they are included. Previously, `CargoSet` could be missing those dev-dependencies, the features they enable, and any optional dependencies turned on by those features.
 
+- `CargoSet` no longer follows the dev-dependencies of build dependencies and proc macros that aren't initials.
+
+  For example, say you're building `app`, and `app` depends on a proc macro `pm` in the same workspace. Previously, if dev-dependencies were included, `CargoSet` would follow the dev-dependencies of both `app` and `pm`. Now, it only follows the dev-dependencies of `app`, which matches what Cargo does. Build dependencies had the same problem as proc macros ([#845]).
+
+  As part of this fix, `CargoLinkContext::considers_dev_deps` now returns false for the dev-dependencies of packages like `pm`.
+
+  Thanks [ThomWright](https://github.com/ThomWright) for your first contribution!
+
+[#845]: https://github.com/guppy-rs/guppy/issues/845
+
 ## [0.19.1] - 2026-09-24
 
 ### Added
