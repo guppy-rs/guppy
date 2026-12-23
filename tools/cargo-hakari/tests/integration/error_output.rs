@@ -3,25 +3,8 @@
 
 //! Test error output.
 
-use camino_tempfile::Utf8TempDir;
-use snapbox::{
-    cmd::{Command, cargo_bin},
-    str,
-};
-use std::fs;
-
-/// The list of environment variables read by env_logger and supports-color.
-///
-/// `RUST_LOG` is not used for fatal errors, but it is used for info.
-const OUTPUT_ENV_VARS: [&str; 7] = [
-    "RUST_LOG",
-    "RUST_LOG_STYLE",
-    "NO_COLOR",
-    "CLICOLOR",
-    "CLICOLOR_FORCE",
-    "FORCE_COLOR",
-    "IGNORE_IS_TERMINAL",
-];
+use crate::helpers::{cargo_hakari, temp_workspace};
+use snapbox::{cmd::Command, str};
 
 const CARGO_TOML: (&str, &str) = (
     "Cargo.toml",
@@ -34,28 +17,6 @@ const HAKARI_TOML: (&str, &str) = (
     ".config/hakari.toml",
     "hakari-package = \"e2e\"\nresolver = \"2\"\n",
 );
-
-fn temp_workspace(files: &[(&str, &str)]) -> Utf8TempDir {
-    let workspace = Utf8TempDir::new().expect("created temp dir");
-    for (path, contents) in files {
-        let path = workspace.path().join(path);
-        let parent = path.parent().expect("file path has a parent");
-        fs::create_dir_all(parent).expect("created parent dir");
-        fs::write(&path, contents).expect("wrote file");
-    }
-    workspace
-}
-
-fn cargo_hakari(workspace: &Utf8TempDir) -> Command {
-    let mut command = Command::new(cargo_bin!("cargo-hakari"))
-        .arg("hakari")
-        .current_dir(workspace.path())
-        .env("CARGO_NET_OFFLINE", "true");
-    for var in OUTPUT_ENV_VARS {
-        command = command.env_remove(var);
-    }
-    command
-}
 
 #[track_caller]
 fn assert_unknown_package_error(command: Command) {
@@ -73,11 +34,13 @@ error: unknown workspace package name: nope
 fn fatal_error_is_always_shown() {
     let workspace = temp_workspace(&[CARGO_TOML, LIB_RS, HAKARI_TOML]);
 
-    assert_unknown_package_error(cargo_hakari(&workspace));
-    assert_unknown_package_error(cargo_hakari(&workspace).arg("--quiet"));
-    assert_unknown_package_error(cargo_hakari(&workspace).env("RUST_LOG", "cargo_hakari=off"));
+    assert_unknown_package_error(cargo_hakari(workspace.path()));
+    assert_unknown_package_error(cargo_hakari(workspace.path()).arg("--quiet"));
     assert_unknown_package_error(
-        cargo_hakari(&workspace).env("RUST_LOG", "/text-that-is-not-in-the-error"),
+        cargo_hakari(workspace.path()).env("RUST_LOG", "cargo_hakari=off"),
+    );
+    assert_unknown_package_error(
+        cargo_hakari(workspace.path()).env("RUST_LOG", "/text-that-is-not-in-the-error"),
     );
 }
 
@@ -87,7 +50,7 @@ fn rust_log_still_filters_log_lines() {
 
     // e2e is both the hakari package and the only workspace member, so there is
     // no crate to add a dependency to.
-    cargo_hakari(&workspace)
+    cargo_hakari(workspace.path())
         .arg("manage-deps")
         .assert()
         .code(0)
@@ -96,7 +59,7 @@ info: no operations to perform
 
 "#]]);
 
-    cargo_hakari(&workspace)
+    cargo_hakari(workspace.path())
         .arg("manage-deps")
         .env("RUST_LOG", "cargo_hakari=off")
         .assert()
@@ -108,7 +71,7 @@ info: no operations to perform
 fn fatal_error_follows_rust_log_style() {
     let workspace = temp_workspace(&[CARGO_TOML, LIB_RS, HAKARI_TOML]);
 
-    cargo_hakari(&workspace)
+    cargo_hakari(workspace.path())
         .args(["manage-deps", "--package", "nope", "--color=always"])
         .env("RUST_LOG_STYLE", "always")
         .assert()
@@ -116,7 +79,7 @@ fn fatal_error_follows_rust_log_style() {
         .stderr_eq("\x1b[..]error:[..] unknown workspace package name: nope\n");
 
     assert_unknown_package_error(
-        cargo_hakari(&workspace)
+        cargo_hakari(workspace.path())
             .arg("--color=always")
             .env("RUST_LOG_STYLE", "never"),
     );
@@ -127,7 +90,7 @@ fn init_without_terminal_to_confirm_on() {
     let workspace = temp_workspace(&[CARGO_TOML, LIB_RS]);
 
     // The cause itself is dialoguer's wording, so we don't assert on it here.
-    cargo_hakari(&workspace)
+    cargo_hakari(workspace.path())
         .args(["init", "workspace-hack"])
         .assert()
         .code(1)
