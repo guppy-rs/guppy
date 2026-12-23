@@ -6,11 +6,13 @@ use fixtures::dep_helpers::{
     assert_roots_in_topo_order,
 };
 use guppy::{
-    PackageId,
+    DependencyKind, PackageId,
     graph::{
-        DependencyDirection, PackageGraph, Prop010LinkVisitor,
+        DependencyDirection, PackageGraph, PackageLink, PackageMetadata, Prop010LinkVisitor,
+        cargo::{BuildPlatform, CargoSet, InitialsPlatform},
         feature::{FeatureId, FeatureLabel, FeatureSet, StandardFeatures},
     },
+    platform::EnabledTernary,
 };
 use pretty_assertions::assert_eq;
 use proptest::{
@@ -18,7 +20,7 @@ use proptest::{
     prelude::*,
     sample::Index,
 };
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 macro_rules! proptest_suite {
     ($name: ident) => {
@@ -154,6 +156,11 @@ macro_rules! proptest_suite {
             #[test]
             fn proptest_feature_query_starts_from() {
                 run_feature_query_starts_from(JsonFixture::$name().graph());
+            }
+
+            #[test]
+            fn proptest_cargo_set_dev_deps() {
+                run_cargo_set_dev_deps(JsonFixture::$name().graph());
             }
         }
     };
@@ -485,6 +492,29 @@ pub(super) fn run_feature_query_starts_from(package_graph: &'static PackageGraph
         test_ids in vec(feature_graph.proptest1_id_strategy(), 0..16),
     )| {
         query_starts_from(feature_graph, query_ids, direction, test_ids);
+    });
+}
+
+/// Checks which dev-dependencies a `CargoSet` follows.
+pub(super) fn run_cargo_set_dev_deps(graph: &'static PackageGraph) {
+    let feature_graph = graph.feature_graph();
+    proptest!(|(
+        initial_ids in hash_set(graph.workspace().proptest1_id_strategy(), 1..8),
+        initials_filter in prop::sample::select(StandardFeatures::VALUES.as_slice()),
+        features_only in feature_graph.proptest1_set_strategy(),
+        opts in graph.proptest1_cargo_options_strategy(),
+    )| {
+        let initials = graph
+            .resolve_ids(initial_ids.iter().copied())
+            .expect("valid package IDs")
+            .to_feature_set(initials_filter);
+        let cargo_set =
+            CargoSet::new(initials, features_only, &opts).expect("valid omitted package IDs");
+
+        for build_platform in [BuildPlatform::Target, BuildPlatform::Host] {
+            assert_cargo_set_dev_deps(&cargo_set, build_platform);
+            assert_cargo_set_links_in_features(&cargo_set, build_platform);
+        }
     });
 }
 
@@ -912,6 +942,104 @@ pub(super) fn query_starts_from<'g, G: GraphAssert<'g>>(
             assert!(!query.starts_from(test_id), "does not start from");
         }
     }
+}
+
+/// Test that the dev-only links out of packages built on `build_platform` are
+/// the dev-dependencies of the initials built there, and nothing else.
+fn assert_cargo_set_dev_deps<'g>(cargo_set: &CargoSet<'g>, build_platform: BuildPlatform) {
+    // Build dependencies aren't included here, since they can't be dev-only.
+    let links: Vec<_> = match build_platform {
+        BuildPlatform::Target => cargo_set
+            .target_links()
+            .chain(cargo_set.proc_macro_links())
+            .collect(),
+        BuildPlatform::Host => cargo_set.host_links().collect(),
+    };
+    // `PackageLink` doesn't implement `Ord`. A package can depend on another
+    // one under several names, so the name is part of the key.
+    let link_key = |link: PackageLink<'g>| (link.from().id(), link.to().id(), link.dep_name());
+    let actual: BTreeSet<_> = links
+        .into_iter()
+        .filter(|link| link.dev_only())
+        .map(link_key)
+        .collect();
+
+    let opts = &cargo_set.inputs().options;
+    let platform_spec = match build_platform {
+        BuildPlatform::Target => opts.target_platform(),
+        BuildPlatform::Host => opts.host_platform(),
+    };
+    let omitted_ids: HashSet<_> = opts.omitted_packages().collect();
+    let expected: BTreeSet<_> = cargo_set
+        .initials()
+        .to_package_set()
+        .packages(DependencyDirection::Forward)
+        .filter(|initial| {
+            opts.include_dev()
+                && is_initial_built_on(initial, opts.initials_platform(), build_platform)
+        })
+        .flat_map(|initial| initial.direct_links())
+        .filter(|link| {
+            // Dev-dependencies can't be optional, so `required_on` covers all
+            // of them.
+            let dev_status = link
+                .req_for_kind(DependencyKind::Development)
+                .status()
+                .required_on(platform_spec);
+            link.dev_only()
+                && dev_status != EnabledTernary::Disabled
+                && !omitted_ids.contains(link.to().id())
+        })
+        .map(link_key)
+        .collect();
+
+    assert_eq!(actual, expected, "dev-only links on {build_platform:?}");
+}
+
+/// Returns true if `initial` is built on `build_platform`, going by the
+/// documentation for `InitialsPlatform`.
+fn is_initial_built_on(
+    initial: &PackageMetadata<'_>,
+    initials_platform: InitialsPlatform,
+    build_platform: BuildPlatform,
+) -> bool {
+    match (initials_platform, build_platform) {
+        (InitialsPlatform::Host, BuildPlatform::Target) => false,
+        (InitialsPlatform::Host, BuildPlatform::Host) => true,
+        (InitialsPlatform::Standard, BuildPlatform::Target) => !initial.is_proc_macro(),
+        (InitialsPlatform::Standard, BuildPlatform::Host) => initial.is_proc_macro(),
+        (InitialsPlatform::ProcMacrosOnTarget, BuildPlatform::Target) => true,
+        (InitialsPlatform::ProcMacrosOnTarget, BuildPlatform::Host) => initial.is_proc_macro(),
+    }
+}
+
+/// Test that every package built on `build_platform`, going by the links and
+/// direct dependencies of a `CargoSet`, is also in its features there.
+fn assert_cargo_set_links_in_features(cargo_set: &CargoSet<'_>, build_platform: BuildPlatform) {
+    let links: Vec<_> = match build_platform {
+        BuildPlatform::Target => cargo_set.target_links().collect(),
+        // Proc macros and build dependencies are built on the host, even if the
+        // package that depends on them is built on the target.
+        BuildPlatform::Host => cargo_set
+            .host_links()
+            .chain(cargo_set.proc_macro_links())
+            .chain(cargo_set.build_dep_links())
+            .collect(),
+    };
+    let direct_deps = cargo_set.platform_direct_deps(build_platform);
+    let packages = cargo_set.platform_features(build_platform).to_package_set();
+
+    let missing: BTreeSet<_> = links
+        .iter()
+        .map(|link| link.to().id())
+        .chain(direct_deps.package_ids(DependencyDirection::Forward))
+        .filter(|id| !packages.contains(id).expect("valid package ID"))
+        .collect();
+    assert_eq!(
+        missing,
+        BTreeSet::new(),
+        "packages missing from {build_platform:?} features"
+    );
 }
 
 // TODO: More tests for FeatureFilter implementations.
