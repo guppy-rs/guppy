@@ -432,9 +432,8 @@ fn test_cargo_link_visitor_include_dev() {
     );
 }
 
-/// Cargo only builds the dev-dependencies of initials, and only for the
-/// platform each initial is built for: the host for proc macros, and the target
-/// for everything else.
+/// Only the dev-dependencies of initials should be followed, and only once: in
+/// the host pass for proc macros, and in the target pass for everything else.
 ///
 /// The `host-dev-deps` fixture has these dependencies:
 ///
@@ -464,28 +463,28 @@ fn test_host_dev_deps() {
     assert_eq!(
         links_to_strings(app.host_links()),
         ["builddep@0.1.0 => lib@0.1.0"],
-        "pm and lib aren't initials"
+        "dev-dependencies of pm and lib shouldn't be followed, since they aren't initials"
     );
 
     let pm = cargo_set(&["pm"]);
     assert_eq!(
         links_to_strings(pm.host_links()),
         ["pm@0.1.0 => pm-devdep@0.1.0"],
-        "pm is an initial, and is built for the host"
+        "pm's dev-dependency should be followed, since pm is an initial"
     );
 
-    // lib is built twice: for the target as an initial, and for the host as a
-    // dependency of builddep.
+    // lib is built twice: once because it's an initial, and once because app's
+    // build script uses it, through builddep.
     let app_and_lib = cargo_set(&["app", "lib"]);
     assert_eq!(
         links_to_strings(app_and_lib.target_links()),
         ["lib@0.1.0 => lib-devdep@0.1.0"],
-        "lib is an initial, and is built for the target"
+        "lib's dev-dependency should be followed, since lib is an initial"
     );
     assert_eq!(
         links_to_strings(app_and_lib.host_links()),
         ["builddep@0.1.0 => lib@0.1.0"],
-        "lib isn't built for the host as an initial"
+        "lib's dev-dependency shouldn't be followed for the copy used by app's build script"
     );
 }
 

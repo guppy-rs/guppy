@@ -141,8 +141,9 @@ impl<'g> CargoSetBuildState<'g> {
             .package_graph
             .query_from_parts(target_ixs, DependencyDirection::Forward);
 
-        // Step 2 adds the proc macros and build dependencies it finds to
-        // host_ixs, so note which host packages are initials before that.
+        // Note the initials of each query, since only their dev-dependencies are
+        // followed. This has to come before step 2, which adds the proc macros
+        // and build dependencies it finds to host_ixs.
         let target_initials = target_query.initials().clone();
         let host_initials = graph
             .package_graph
@@ -306,9 +307,8 @@ impl<'g> CargoSetBuildState<'g> {
 
                 // All relevant nodes in host_ixs have already been added to host_direct_deps at [a].
 
-                // Dev-dependencies are only considered if `from` is an initial
-                // which is built on the host. This query also starts from packages
-                // found in step 2, which aren't initials.
+                // Dev-dependencies are only considered if `from` is in
+                // host_initials, not if it was only found in step 2.
                 let consider_dev = cargo_cx.considers_dev_deps(&link);
                 let consider_build = cargo_cx.considers_build_deps(&link);
 

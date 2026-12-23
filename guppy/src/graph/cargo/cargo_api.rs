@@ -182,9 +182,9 @@ impl<'g> CargoLinkVisitor<'g> for &mut dyn CargoLinkVisitor<'g> {
 #[derive(Clone, Debug)]
 pub struct CargoLinkContext<'a, 'g> {
     package_context: &'a PackageLinkContext<'g>,
-    /// The initials of the [`CargoSet`] which are built for `build_platform`.
-    /// The host pass starts from other packages too, so these aren't always the
-    /// initials of `package_context`.
+    /// The initials of the [`CargoSet`] which this pass starts from. The host
+    /// pass also starts from packages found by the target pass, which are
+    /// initials of `package_context`, but aren't included here.
     platform_initials: &'a PackageSet<'g>,
     build_platform: BuildPlatform,
     platform_spec: &'a PlatformSpec,
@@ -238,14 +238,17 @@ impl<'a, 'g> CargoLinkContext<'a, 'g> {
 
     /// Returns true if dev-dependencies of this link may be followed:
     /// [`CargoOptions::set_include_dev`] is set and the `from` package is an
-    /// initial of the [`CargoSet`] which is built for [`Self::build_platform`].
+    /// initial of this pass. By default, initials which are proc macros belong
+    /// to the host pass, and all others to the target pass (see
+    /// [`InitialsPlatform`]).
     ///
-    /// This isn't the same as [`PackageLinkContext::starts_from_initial`] in the
-    /// host pass, which also starts from the proc macros and build dependencies
-    /// of target packages. Cargo doesn't build their dev-dependencies.
+    /// The host pass can also reach an initial of the target pass, such as a
+    /// library used by a build script. Its dev-dependencies are only followed
+    /// in the target pass.
     ///
-    /// An initial built for the target can also be a dependency of a host
-    /// package. Its dev-dependencies are only followed in the target pass.
+    /// This isn't the same as [`PackageLinkContext::starts_from_initial`], which
+    /// in the host pass is also true for the proc macros and build dependencies
+    /// found by the target pass.
     pub fn considers_dev_deps(&self, link: &PackageLink<'g>) -> bool {
         self.include_dev && self.platform_initials.contains_ix(link.from().package_ix())
     }
