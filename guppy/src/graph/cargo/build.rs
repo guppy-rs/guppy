@@ -399,15 +399,18 @@ impl<'g> CargoSetBuildState<'g> {
                 platform_status.enabled_on(platform_spec) != EnabledTernary::Disabled
             };
 
+        // Save the initials before `query` is replaced below, since step 2
+        // needs them to decide which dev-dependencies to follow. With
+        // `InitialsPlatform::Host`, the target query is empty, so its initials
+        // can't be used for that.
+        let initials = query.initials().clone();
+
         let target_query = if self.opts.initials_platform == InitialsPlatform::Host {
             // Empty query on the target.
             graph.query_from_parts(std::iter::empty(), DependencyDirection::Forward)
         } else {
             query
         };
-
-        // Keep a copy of the target query for use in step 2.
-        let target_query_2 = target_query.clone();
 
         // 1. Perform a feature query for the target.
         let target_platform = &self.opts.target_platform;
@@ -495,8 +498,7 @@ impl<'g> CargoSetBuildState<'g> {
                 // During feature resolution, the v2 resolver doesn't check for whether this package
                 // has a build script. It also unifies dev dependencies of initials, even on the
                 // host platform.
-                let consider_dev = self.opts.include_dev
-                    && target_query_2.initials().contains_ix(from.feature_ix());
+                let consider_dev = self.opts.include_dev && initials.contains_ix(from.feature_ix());
 
                 is_enabled(&link, DependencyKind::Normal, host_platform)
                     || is_enabled(&link, DependencyKind::Build, host_platform)

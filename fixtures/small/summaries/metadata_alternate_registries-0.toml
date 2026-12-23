@@ -41,11 +41,25 @@ features = ['derive', 'serde_derive']
 optional-deps = ['serde_derive']
 
 [[host-package]]
+name = 'serde_json'
+version = '1.0.68'
+crates-io = true
+status = 'direct'
+features = ['default', 'std']
+
+[[host-package]]
 name = 'unicode-xid'
 version = '0.2.2'
 crates-io = true
 status = 'direct'
 features = ['default']
+
+[[host-package]]
+name = 'itoa'
+version = '0.4.8'
+crates-io = true
+status = 'transitive'
+features = []
 
 [[host-package]]
 name = 'proc-macro2'
@@ -60,6 +74,20 @@ version = '1.0.10'
 source = 'registry+https://github.com/fakeorg/crates.io-index'
 status = 'transitive'
 features = ['default', 'proc-macro']
+
+[[host-package]]
+name = 'ryu'
+version = '1.0.5'
+crates-io = true
+status = 'transitive'
+features = []
+
+[[host-package]]
+name = 'serde'
+version = '1.0.130'
+crates-io = true
+status = 'transitive'
+features = ['std']
 
 [[host-package]]
 name = 'serde_derive'

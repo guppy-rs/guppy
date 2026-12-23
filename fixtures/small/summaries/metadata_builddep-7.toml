@@ -64,6 +64,13 @@ status = 'initial'
 features = []
 
 [[host-package]]
+name = 'devdep'
+version = '0.1.0'
+workspace-path = 'devdep'
+status = 'workspace'
+features = []
+
+[[host-package]]
 name = 'normaldep'
 version = '0.1.0'
 workspace-path = 'normaldep'

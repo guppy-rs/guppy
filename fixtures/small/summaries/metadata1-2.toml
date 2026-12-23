@@ -40,7 +40,8 @@ name = 'datatest'
 version = '0.4.2'
 crates-io = true
 status = 'direct'
-features = ['default']
+features = ['default', 'region', 'unsafe_test_runner']
+optional-deps = ['region']
 
 [[host-package]]
 name = 'aho-corasick'
@@ -48,6 +49,13 @@ version = '0.7.6'
 crates-io = true
 status = 'transitive'
 features = ['default', 'std']
+
+[[host-package]]
+name = 'bitflags'
+version = '1.1.0'
+crates-io = true
+status = 'transitive'
+features = ['default']
 
 [[host-package]]
 name = 'ctor'
@@ -76,6 +84,13 @@ version = '1.4.0'
 crates-io = true
 status = 'transitive'
 features = []
+
+[[host-package]]
+name = 'libc'
+version = '0.2.62'
+crates-io = true
+status = 'transitive'
+features = ['default', 'std']
 
 [[host-package]]
 name = 'linked-hash-map'
@@ -119,6 +134,13 @@ version = '0.6.12'
 crates-io = true
 status = 'transitive'
 features = ['unicode-age', 'unicode-bool', 'unicode-case', 'unicode-gencat', 'unicode-perl', 'unicode-script', 'unicode-segment']
+
+[[host-package]]
+name = 'region'
+version = '2.1.2'
+crates-io = true
+status = 'transitive'
+features = []
 
 [[host-package]]
 name = 'same-file'
