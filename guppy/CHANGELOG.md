@@ -3,6 +3,10 @@
 <!-- next-header -->
 ## Unreleased - ReleaseDate
 
+### Added
+
+- `CargoOptions` now has accessors for each of its options: `resolver`, `include_dev`, `initials_platform`, `target_platform`, `host_platform`, and `omitted_packages`. For example, these can be used to read the options that a `CargoSet` was built with, through `CargoSet::inputs`.
+
 ### Fixed
 
 - With `InitialsPlatform::Host`, versions 2 and 3 of the Cargo feature resolver now follow the dev-dependencies of initials if they are included. Previously, `CargoSet` could be missing those dev-dependencies, the features they enable, and any optional dependencies turned on by those features.

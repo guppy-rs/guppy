@@ -112,6 +112,46 @@ impl<'a> CargoOptions<'a> {
         self
     }
 
+    /// Returns the Cargo feature resolver version.
+    ///
+    /// For more about feature resolution, see the documentation for [`CargoResolverVersion`].
+    pub fn resolver(&self) -> CargoResolverVersion {
+        self.resolver
+    }
+
+    /// Returns true if dev-dependencies of the initial set are followed.
+    ///
+    /// For more, see [`set_include_dev`](Self::set_include_dev).
+    pub fn include_dev(&self) -> bool {
+        self.include_dev
+    }
+
+    /// Returns the way initials are treated on the target and the host.
+    ///
+    /// For more about this option, see the documentation for
+    /// [`InitialsPlatform`].
+    pub fn initials_platform(&self) -> InitialsPlatform {
+        self.initials_platform
+    }
+
+    /// Returns the target platform.
+    pub fn target_platform(&self) -> &PlatformSpec {
+        &self.target_platform
+    }
+
+    /// Returns the host platform.
+    pub fn host_platform(&self) -> &PlatformSpec {
+        &self.host_platform
+    }
+
+    /// Returns the packages for which incoming edges are omitted, in arbitrary
+    /// order.
+    ///
+    /// For more, see [`add_omitted_packages`](Self::add_omitted_packages).
+    pub fn omitted_packages(&self) -> impl ExactSizeIterator<Item = &'a PackageId> {
+        self.omitted_packages.iter().copied()
+    }
+
     // Note that the lifetime of the returned value is `'g` rather than being
     // tied to `self`.
     pub(crate) fn resolve_package_ids<'g>(
