@@ -209,9 +209,9 @@ mod tests {
     #[cfg(unix)]
     use crate::test_helpers::write_executable_script;
     use crate::test_helpers::{output_context, reverse_dep_builder};
+    use camino_tempfile::Utf8TempDir;
     use hakari::cli_ops::{ApplyError, ApplyErrorKind};
     use std::io;
-    use tempfile::TempDir;
 
     // This depends on hrd-workspace-hack in the fixture.
     const MEMBER_WITH_DEP: &str = "hrd-member-normal";
@@ -336,8 +336,8 @@ mod tests {
 
     #[test]
     fn cargo_publish_spawn_failure() {
-        let dir = TempDir::new().expect("created temp dir");
-        let package_dir: &Utf8Path = dir.path().try_into().expect("path is UTF-8");
+        let dir = Utf8TempDir::new().expect("created temp dir");
+        let package_dir = dir.path();
         let cargo_program = dir.path().join("missing-cargo").into_os_string();
         let mut cargo_cli =
             CargoCli::with_cargo_program("publish", output_context(), cargo_program.clone());
@@ -365,8 +365,8 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn cargo_publish_exit_status() {
-        let dir = TempDir::new().expect("created temp dir");
-        let root: &Utf8Path = dir.path().try_into().expect("path is UTF-8");
+        let dir = Utf8TempDir::new().expect("created temp dir");
+        let root = dir.path();
         let package_dir = root.join("package");
         std::fs::create_dir(&package_dir).expect("created package dir");
 
@@ -404,7 +404,7 @@ mod tests {
             panic!("expected PublishFailed, found {error:?}");
         };
         assert_eq!(package_name, MEMBER_WITH_DEP);
-        assert_eq!(command, &format!("{} publish --dry-run", failing.display()));
+        assert_eq!(command, &format!("{failing} publish --dry-run"));
         assert_eq!(exit_status.code(), Some(101));
     }
 }

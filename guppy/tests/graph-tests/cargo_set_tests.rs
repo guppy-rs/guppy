@@ -11,7 +11,7 @@ use guppy::{
         DependencyDirection, PackageGraph, PackageLink,
         cargo::{
             BuildPlatform, CargoLinkContext, CargoLinkVisitor, CargoOptions, CargoResolverVersion,
-            CargoSet,
+            CargoSet, InitialsPlatform,
         },
         feature::{FeatureSet, StandardFeatures},
     },
@@ -430,6 +430,66 @@ fn test_cargo_link_visitor_include_dev() {
         platform_trace_links(&visitor.platform_trace, BuildPlatform::Host),
         links_to_strings(cargo_set.host_links()),
     );
+}
+
+/// With `InitialsPlatform::Host`, dev-dependencies of initials should be part of
+/// `host_features`, not only of `host_links` and `host_direct_deps`.
+#[test]
+fn test_initials_platform_host_include_dev() {
+    let graph = JsonFixture::metadata_builddep().graph();
+
+    for resolver in [
+        CargoResolverVersion::V1,
+        CargoResolverVersion::V1Install,
+        CargoResolverVersion::V2,
+        CargoResolverVersion::V3,
+    ] {
+        let mut opts = CargoOptions::new();
+        opts.set_resolver(resolver)
+            .set_include_dev(true)
+            .set_initials_platform(InitialsPlatform::Host);
+        let cargo_set = graph
+            .resolve_package_name("main")
+            .to_feature_set(StandardFeatures::Default)
+            .into_cargo_set(&opts)
+            .expect("cargo set built");
+
+        // devdep is an optional normal dependency of main which isn't enabled
+        // here, so it is only included as a dev-dependency.
+        let host_links = links_to_strings(cargo_set.host_links());
+        assert!(
+            host_links.contains(&"main@0.1.0 => devdep@0.1.0".to_owned()),
+            "for {resolver:?}, main's dev-dependency is followed: {host_links:?}",
+        );
+
+        let expected_packages: HashSet<_> = [
+            "builddep@0.1.0",
+            "devdep@0.1.0",
+            "hostuser@0.1.0",
+            "main@0.1.0",
+            "normaldep@0.1.0",
+            "platdep@0.1.0",
+            "pmdep@0.1.0",
+            "reqbuilddep@0.1.0",
+            "targetuser@0.1.0",
+        ]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+        assert_eq!(
+            package_versions(cargo_set.host_features()),
+            expected_packages,
+            "for {resolver:?}, host features include main's dev-dependency",
+        );
+
+        let missing = cargo_set
+            .host_direct_deps()
+            .difference(&cargo_set.host_features().to_package_set());
+        assert!(
+            missing.is_empty(),
+            "for {resolver:?}, host direct deps are a subset of host features: {missing:?}",
+        );
+    }
 }
 
 /// Only the dev-dependencies of initials should be followed, and only once: in

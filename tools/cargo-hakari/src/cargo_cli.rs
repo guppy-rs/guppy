@@ -87,6 +87,8 @@ mod tests {
     #[cfg(unix)]
     use crate::test_helpers::write_executable_script;
     #[cfg(unix)]
+    use camino_tempfile::Utf8TempDir;
+    #[cfg(unix)]
     use std::{fs, os::unix::ffi::OsStringExt, path::Path};
 
     #[test]
@@ -127,7 +129,7 @@ mod tests {
     }
 
     #[cfg(unix)]
-    fn write_fake_cargo(path: &Path, label: &str) {
+    fn write_fake_cargo<P: AsRef<Path>>(path: P, label: &str) {
         write_executable_script(path, &format!("#!/bin/sh\necho \"{label}: $*\"\n"));
     }
 
@@ -135,14 +137,14 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn to_expression_resolves_program() {
-        let temp_dir = tempfile::tempdir().expect("created temp dir");
+        let temp_dir = Utf8TempDir::new().expect("created temp dir");
         let path_dir = temp_dir.path().join("path-bin");
         let env_var_dir = temp_dir.path().join("env-var-bin");
         fs::create_dir(&path_dir).expect("created PATH dir");
         fs::create_dir(&env_var_dir).expect("created CARGO dir");
-        write_fake_cargo(&path_dir.join("cargo"), "path");
-        write_fake_cargo(&path_dir.join("cargo-custom"), "custom");
-        write_fake_cargo(&env_var_dir.join("cargo"), "env-var");
+        write_fake_cargo(path_dir.join("cargo"), "path");
+        write_fake_cargo(path_dir.join("cargo-custom"), "custom");
+        write_fake_cargo(env_var_dir.join("cargo"), "env-var");
 
         let run_fake_cargo = |cargo_env_var: Option<OsString>| {
             let cargo_cli = CargoCli::with_cargo_program(
@@ -176,9 +178,10 @@ mod tests {
         {
             let non_utf8_dir = temp_dir
                 .path()
+                .as_std_path()
                 .join(OsString::from_vec(b"non-utf8-\xff".to_vec()));
             fs::create_dir(&non_utf8_dir).expect("created non-UTF-8 CARGO dir");
-            write_fake_cargo(&non_utf8_dir.join("cargo"), "non-utf8");
+            write_fake_cargo(non_utf8_dir.join("cargo"), "non-utf8");
             assert_eq!(
                 run_fake_cargo(Some(non_utf8_dir.join("cargo").into_os_string())),
                 "non-utf8: --color=never tree",

@@ -54,9 +54,9 @@ thiserror = "2.0.21"
 guppy-workspace-hack.workspace = true
 
 [dev-dependencies]
+camino-tempfile = "1.4.1"
 fixtures = { path = "../../fixtures" }
 snapbox.workspace = true
-tempfile = "3.27.0"
 
 # Metadata for cargo-binstall to get the right artifacts.
 [package.metadata.binstall]

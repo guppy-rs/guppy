@@ -1022,6 +1022,7 @@ fn apply_on_dialog(
 mod tests {
     use super::*;
     use crate::test_helpers::{non_utf8_path, output_context, reverse_dep_builder};
+    use camino_tempfile::Utf8TempDir;
     use fixtures::json::{
         JsonFixture, METADATA_HAKARI_REVERSE_DEP_LEAF, METADATA_HAKARI_REVERSE_DEP_MEMBER_FEATURES,
         METADATA_HAKARI_REVERSE_DEP_MEMBER_NORMAL, METADATA_HAKARI_REVERSE_DEP_NORMAL_ON_HACK,
@@ -1029,7 +1030,6 @@ mod tests {
         METADATA_HAKARI_REVERSE_DEP_WORKSPACE_HACK,
     };
     use hakari::{CargoTomlError, HakariBuilder};
-    use tempfile::TempDir;
 
     /// Configuration excludes to apply to the hakari-reverse-dep fixture, as
     /// package IDs.
@@ -1524,10 +1524,9 @@ mod tests {
 
     /// Creates a workspace-hack Cargo.toml with an empty generated section to a
     /// new temporary directory, and returns its path.
-    fn temp_hakari_cargo_toml() -> (TempDir, Utf8PathBuf) {
-        let dir = TempDir::new().expect("created temp dir");
-        let toml_path =
-            Utf8PathBuf::try_from(dir.path().join("Cargo.toml")).expect("temp dir path is UTF-8");
+    fn temp_hakari_cargo_toml() -> (Utf8TempDir, Utf8PathBuf) {
+        let dir = Utf8TempDir::new().expect("created temp dir");
+        let toml_path = dir.path().join("Cargo.toml");
         std::fs::write(
             &toml_path,
             "[package]\nname = \"my-workspace-hack\"\n\n\
