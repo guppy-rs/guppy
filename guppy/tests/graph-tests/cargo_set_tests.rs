@@ -226,6 +226,49 @@ fn test_default_resolver_is_v3() {
     }
 }
 
+/// The options that a `CargoSet` was built with can be read back through
+/// `CargoSet::inputs`.
+#[test]
+fn test_cargo_options_accessors() {
+    let graph = JsonFixture::metadata_builddep().graph();
+    let omitted_id = graph
+        .resolve_package_name("devdep")
+        .package_ids(DependencyDirection::Forward)
+        .next()
+        .expect("devdep is in the graph");
+
+    let mut opts = CargoOptions::new();
+    opts.set_resolver(CargoResolverVersion::V1)
+        .set_include_dev(true)
+        .set_initials_platform(InitialsPlatform::ProcMacrosOnTarget)
+        .set_target_platform(linux())
+        .set_host_platform(windows())
+        .add_omitted_packages([omitted_id]);
+    let cargo_set = graph
+        .resolve_workspace()
+        .to_feature_set(StandardFeatures::Default)
+        .into_cargo_set(&opts)
+        .expect("cargo set built");
+
+    let options = &cargo_set.inputs().options;
+    assert_eq!(options.resolver(), CargoResolverVersion::V1);
+    assert!(options.include_dev(), "dev-dependencies are included");
+    assert_eq!(
+        options.initials_platform(),
+        InitialsPlatform::ProcMacrosOnTarget
+    );
+    // `PlatformSpec` doesn't implement `PartialEq`, so compare debug output.
+    assert_eq!(
+        format!("{:?}", options.target_platform()),
+        format!("{:?}", PlatformSpec::from(linux()))
+    );
+    assert_eq!(
+        format!("{:?}", options.host_platform()),
+        format!("{:?}", PlatformSpec::from(windows()))
+    );
+    assert_eq!(options.omitted_packages().collect::<Vec<_>>(), [omitted_id]);
+}
+
 #[test]
 fn test_package_link_visitor_visits() {
     let mut visitor = CargoLinkVisitorForTesting::new();
