@@ -145,11 +145,7 @@ impl<'g> CargoSetBuildState<'g> {
         // followed. This has to come before step 2, which adds the proc macros
         // and build dependencies it finds to host_ixs.
         let target_initials = target_query.initials().clone();
-        let host_initials = graph
-            .package_graph
-            .query_from_parts(host_ixs.clone(), DependencyDirection::Forward)
-            .initials()
-            .clone();
+        let host_initials = PackageSet::from_ixs(graph.package_graph, host_ixs.iter().copied());
 
         // 1. Build the intermediate set containing the features for any possible package that can
         // be built, including features-only packages.

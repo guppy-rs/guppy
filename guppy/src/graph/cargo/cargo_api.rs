@@ -236,19 +236,29 @@ impl<'a, 'g> CargoLinkContext<'a, 'g> {
         self.build_dep_platform_spec
     }
 
-    /// Returns true if dev-dependencies of this link may be followed:
-    /// [`CargoOptions::set_include_dev`] is set and the `from` package is an
-    /// initial of this pass. By default, initials which are proc macros belong
-    /// to the host pass, and all others to the target pass (see
-    /// [`InitialsPlatform`]).
+    /// Returns true if dev-dependencies of the link's `from` package may be
+    /// followed.
     ///
-    /// The host pass can also reach an initial of the target pass, such as a
-    /// library used by a build script. Its dev-dependencies are only followed
-    /// in the target pass.
+    /// Cargo only builds the dev-dependencies of the packages it was asked to
+    /// build, not those of their dependencies. This method returns true if both
+    /// of the following are true:
     ///
-    /// This isn't the same as [`PackageLinkContext::starts_from_initial`], which
-    /// in the host pass is also true for the proc macros and build dependencies
-    /// found by the target pass.
+    /// 1. [`CargoOptions::set_include_dev`] is set to true.
+    /// 2. `from` is one of the [`CargoSet`]'s initials for the current pass.
+    ///
+    /// [`InitialsPlatform`] determines which pass follows an initial's
+    /// dev-dependencies:
+    ///
+    /// | `InitialsPlatform`   | Proc macros     | Other initials |
+    /// | -------------------- | --------------- | -------------- |
+    /// | `Standard` (default) | host            | target         |
+    /// | `ProcMacrosOnTarget` | host and target | target         |
+    /// | `Host`               | host            | host           |
+    ///
+    /// Note that [`PackageLinkContext::starts_from_initial`] can return true
+    /// even if this method returns false. The host pass is a separate package
+    /// query, and its initials also include the proc macros and build
+    /// dependencies found by the target pass.
     pub fn considers_dev_deps(&self, link: &PackageLink<'g>) -> bool {
         self.include_dev && self.platform_initials.contains_ix(link.from().package_ix())
     }

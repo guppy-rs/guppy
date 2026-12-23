@@ -492,60 +492,117 @@ fn test_initials_platform_host_include_dev() {
     }
 }
 
-/// Only the dev-dependencies of initials should be followed, and only once: in
-/// the host pass for proc macros, and in the target pass for everything else.
+/// Dev-dependencies should only be followed for initials.
 ///
 /// The `host-dev-deps` fixture has these dependencies:
 ///
 /// ```text
-/// app ──► pm (proc macro) ──(dev)──► pm-devdep
-/// app ──(build)──► builddep ──► lib ──(dev)──► lib-devdep
+/// app --[build]--> builddep --> lib --[dev]--> lib-devdep
+///  |                             |
+///  |                            [dev]
+///  |                             v
+///  +---------------------------> pm --[dev]--> pm-devdep
 /// ```
+///
+/// `pm` is a proc macro.
 #[test]
 fn test_host_dev_deps() {
+    struct Case {
+        // Inputs
+        initials: &'static [&'static str],
+        platform: InitialsPlatform,
+        // Expected links
+        target_links: &'static [&'static str],
+        host_links: &'static [&'static str],
+    }
+
+    let cases = [
+        // pm and lib are only built as dependencies.
+        Case {
+            initials: &["app"],
+            platform: InitialsPlatform::Standard,
+            target_links: &["app@0.1.0 => builddep@0.1.0", "app@0.1.0 => pm@0.1.0"],
+            host_links: &["builddep@0.1.0 => lib@0.1.0"],
+        },
+        Case {
+            initials: &["pm"],
+            platform: InitialsPlatform::Standard,
+            target_links: &[],
+            host_links: &["pm@0.1.0 => pm-devdep@0.1.0"],
+        },
+        Case {
+            initials: &["pm"],
+            platform: InitialsPlatform::ProcMacrosOnTarget,
+            target_links: &["pm@0.1.0 => pm-devdep@0.1.0"],
+            host_links: &["pm@0.1.0 => pm-devdep@0.1.0"],
+        },
+        // pm is only built as a dev-dependency of lib.
+        Case {
+            initials: &["lib"],
+            platform: InitialsPlatform::Standard,
+            target_links: &["lib@0.1.0 => lib-devdep@0.1.0", "lib@0.1.0 => pm@0.1.0"],
+            host_links: &[],
+        },
+        Case {
+            initials: &["lib"],
+            platform: InitialsPlatform::Host,
+            target_links: &[],
+            host_links: &["lib@0.1.0 => lib-devdep@0.1.0", "lib@0.1.0 => pm@0.1.0"],
+        },
+        // pm is both an initial and a dependency of app.
+        Case {
+            initials: &["app", "pm"],
+            platform: InitialsPlatform::Standard,
+            target_links: &["app@0.1.0 => builddep@0.1.0", "app@0.1.0 => pm@0.1.0"],
+            host_links: &["builddep@0.1.0 => lib@0.1.0", "pm@0.1.0 => pm-devdep@0.1.0"],
+        },
+        // lib is in both passes: the target pass because it's an initial, and the
+        // host pass because app's build script uses it, through builddep.
+        Case {
+            initials: &["app", "lib"],
+            platform: InitialsPlatform::Standard,
+            target_links: &[
+                "app@0.1.0 => builddep@0.1.0",
+                "app@0.1.0 => pm@0.1.0",
+                "lib@0.1.0 => lib-devdep@0.1.0",
+                "lib@0.1.0 => pm@0.1.0",
+            ],
+            host_links: &["builddep@0.1.0 => lib@0.1.0"],
+        },
+    ];
+
     let graph = JsonFixture::metadata_host_dev_deps().graph();
-    let mut cargo_options = CargoOptions::new();
-    cargo_options.set_include_dev(true);
-    let cargo_set = |initials: &[&str]| {
-        let initials = graph
-            .resolve_workspace_names(initials)
+    for case in cases {
+        let mut cargo_options = CargoOptions::new();
+        cargo_options
+            .set_include_dev(true)
+            .set_initials_platform(case.platform);
+        let cargo_set = graph
+            .resolve_workspace_names(case.initials)
             .unwrap()
-            .to_feature_set(StandardFeatures::Default);
-        CargoSet::new(
-            initials,
-            graph.feature_graph().resolve_none(),
-            &cargo_options,
-        )
-        .unwrap()
-    };
+            .to_feature_set(StandardFeatures::Default)
+            .into_cargo_set(&cargo_options)
+            .unwrap();
 
-    let app = cargo_set(&["app"]);
-    assert_eq!(
-        links_to_strings(app.host_links()),
-        ["builddep@0.1.0 => lib@0.1.0"],
-        "dev-dependencies of pm and lib shouldn't be followed, since they aren't initials"
-    );
-
-    let pm = cargo_set(&["pm"]);
-    assert_eq!(
-        links_to_strings(pm.host_links()),
-        ["pm@0.1.0 => pm-devdep@0.1.0"],
-        "pm's dev-dependency should be followed, since pm is an initial"
-    );
-
-    // lib is built twice: once because it's an initial, and once because app's
-    // build script uses it, through builddep.
-    let app_and_lib = cargo_set(&["app", "lib"]);
-    assert_eq!(
-        links_to_strings(app_and_lib.target_links()),
-        ["lib@0.1.0 => lib-devdep@0.1.0"],
-        "lib's dev-dependency should be followed, since lib is an initial"
-    );
-    assert_eq!(
-        links_to_strings(app_and_lib.host_links()),
-        ["builddep@0.1.0 => lib@0.1.0"],
-        "lib's dev-dependency shouldn't be followed for the copy used by app's build script"
-    );
+        let target_links = cargo_set
+            .target_links()
+            .chain(cargo_set.proc_macro_links())
+            .chain(cargo_set.build_dep_links());
+        assert_eq!(
+            links_to_strings(target_links),
+            case.target_links,
+            "target links for {:?} with {:?}",
+            case.initials,
+            case.platform
+        );
+        assert_eq!(
+            links_to_strings(cargo_set.host_links()),
+            case.host_links,
+            "host links for {:?} with {:?}",
+            case.initials,
+            case.platform
+        );
+    }
 }
 
 #[test]

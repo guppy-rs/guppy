@@ -158,6 +158,19 @@
                     "target": null,
                     "registry": null,
                     "path": "/home/fakeuser/dev/tmp/test-workspaces/host-dev-deps/lib-devdep"
+                },
+                {
+                    "name": "pm",
+                    "source": null,
+                    "req": "*",
+                    "kind": "dev",
+                    "rename": null,
+                    "optional": false,
+                    "uses_default_features": true,
+                    "features": [],
+                    "target": null,
+                    "registry": null,
+                    "path": "/home/fakeuser/dev/tmp/test-workspaces/host-dev-deps/pm"
                 }
             ],
             "targets": [
@@ -400,12 +413,23 @@
             {
                 "id": "path+file:///home/fakeuser/dev/tmp/test-workspaces/host-dev-deps/lib#0.1.0",
                 "dependencies": [
-                    "path+file:///home/fakeuser/dev/tmp/test-workspaces/host-dev-deps/lib-devdep#0.1.0"
+                    "path+file:///home/fakeuser/dev/tmp/test-workspaces/host-dev-deps/lib-devdep#0.1.0",
+                    "path+file:///home/fakeuser/dev/tmp/test-workspaces/host-dev-deps/pm#0.1.0"
                 ],
                 "deps": [
                     {
                         "name": "lib_devdep",
                         "pkg": "path+file:///home/fakeuser/dev/tmp/test-workspaces/host-dev-deps/lib-devdep#0.1.0",
+                        "dep_kinds": [
+                            {
+                                "kind": "dev",
+                                "target": null
+                            }
+                        ]
+                    },
+                    {
+                        "name": "pm",
+                        "pkg": "path+file:///home/fakeuser/dev/tmp/test-workspaces/host-dev-deps/pm#0.1.0",
                         "dep_kinds": [
                             {
                                 "kind": "dev",
