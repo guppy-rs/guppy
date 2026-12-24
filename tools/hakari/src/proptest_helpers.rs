@@ -314,4 +314,65 @@ mod test {
             }
         });
     }
+
+    /// Tests that repeating a platform doesn't change the output.
+    #[test]
+    fn repeated_platforms_match_deduplicated() {
+        // compute() is slow in debug mode, so only use fixtures whose output
+        // often has platform-specific sections.
+        for fixture in [
+            JsonFixture::metadata_guppy_78cb7e8(),
+            JsonFixture::metadata_guppy_869476c(),
+        ] {
+            let name = fixture.name();
+            let graph = fixture.graph();
+            let workspace = graph.workspace();
+            let strategy = (
+                HakariBuilder::proptest1_strategy(
+                    graph,
+                    option::of(workspace.proptest1_id_strategy()),
+                ),
+                vec(Platform::strategy(any::<TargetFeatures>()), 1..4),
+                vec(any::<Index>(), 1..8),
+                any::<Index>(),
+                any::<Index>(),
+            );
+            proptest!(ProptestConfig::with_cases(32), |(
+                (mut repeated, pool, picks, repeat_from, repeat_to) in strategy
+            )| {
+                let mut triples: Vec<String> = picks
+                    .iter()
+                    .map(|pick| pick.get(&pool).triple_str().to_owned())
+                    .collect();
+                // Repeat one of the triples, so that there's always a repeat.
+                let repeat = repeat_from.get(&triples).clone();
+                triples.insert(repeat_to.index(triples.len() + 1), repeat);
+                let mut seen = HashSet::new();
+                let distinct: Vec<String> = triples
+                    .iter()
+                    .filter(|triple| seen.insert(triple.as_str()))
+                    .cloned()
+                    .collect();
+
+                let mut deduplicated = repeated.clone();
+                repeated.set_platforms(triples).expect("all platforms are known");
+                deduplicated.set_platforms(distinct).expect("all platforms are known");
+
+                let mut options = HakariOutputOptions::new();
+                options.set_absolute_paths(true);
+                let repeated_toml = repeated
+                    .compute()
+                    .to_toml_string(&options)
+                    .expect("TOML generated");
+                let deduplicated_toml = deduplicated
+                    .compute()
+                    .to_toml_string(&options)
+                    .expect("TOML generated");
+                assert_eq!(
+                    repeated_toml, deduplicated_toml,
+                    "for fixture {name}, repeating platforms doesn't change the output",
+                );
+            });
+        }
+    }
 }
