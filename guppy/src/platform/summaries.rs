@@ -655,7 +655,7 @@ mod tests {
                     "x86_64-unknown-linux-gnu",
                     { triple = "x86_64-pc-windows-msvc", target-features = "bogus" },
                 ]"#,
-                "unknown string for target features: bogus",
+                r#"invalid value: string "bogus", expected "unknown", "all", or a list"#,
             ),
             (
                 r#"target-platform = [["x86_64-unknown-linux-gnu"]]"#,

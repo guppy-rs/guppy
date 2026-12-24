@@ -3,6 +3,10 @@
 <!-- next-header -->
 ## Unreleased - ReleaseDate
 
+### Changed
+
+- With the `summaries` feature, errors for invalid `target-features` values in a `PlatformSummary` now list the accepted values: `"unknown"`, `"all"`, or a list of target features. Previously, a value of the wrong type failed with serde's "data did not match any variant" message.
+
 ## [3.8.0] - 2026-10-29
 
 ### Added
