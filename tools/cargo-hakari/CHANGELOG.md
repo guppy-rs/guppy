@@ -5,6 +5,9 @@ All notable changes to this project will be documented in this file.
 <!-- next-header -->
 ## Unreleased - ReleaseDate
 
+This release has a few bugfixes to hakari output. If you check for `cargo hakari
+generate --diff` in CI, it may fail until you regenerate the workspace-hack.
+
 ### Changed
 
 - Builtin targets updated to Rust 1.99.
@@ -31,20 +34,85 @@ All notable changes to this project will be documented in this file.
 - `cargo hakari generate` could leave out a feature that was needed, if another
   feature turned it on only on some platforms.
 
-  For example, `tracing-core` 0.1.32 has an optional `valuable` feature. Its
-  `default` feature turns on `valuable` too, but only if you build with
-  `--cfg tracing_unstable`. If one of your crates asked for `valuable` and
-  another didn't, `cargo hakari` saw that `default` was already listed, and left
-  out `valuable`. Without that flag, Cargo then built `tracing-core` twice, and
-  `cargo hakari verify` failed even if you'd just run `cargo hakari generate`.
+  For example, say that you have two crates, `server` and `cli`:
 
-  `cargo hakari generate` now lists `valuable` in this case. (This applies to
-  `dep-format-version` 3 and above.)
+  ```toml
+  # server/Cargo.toml
+  [dependencies]
+  tracing-core = { version = "=0.1.32", features = ["valuable"] }
 
-  After upgrading, you may see new features in your workspace-hack. In rare
-  cases, one of them isn't strictly needed, which is harmless. If your CI runs
-  `cargo hakari generate --diff`, it may fail until you regenerate the
-  workspace-hack.
+  # cli/Cargo.toml
+  [dependencies]
+  tracing-core = "=0.1.32"
+  ```
+
+  Previously, `cargo hakari generate` left out `valuable`:
+
+  ```toml
+  # workspace-hack/Cargo.toml
+  [dependencies]
+  tracing-core = { version = "0.1" }
+  ```
+
+  That's because `tracing-core`'s `default` feature also turns on `valuable`,
+  but only if you build with `--cfg tracing_unstable`. Without that flag, Cargo
+  built `tracing-core` twice, and `cargo hakari verify` failed.
+
+  `cargo hakari generate` now lists `valuable`:
+
+  ```toml
+  # workspace-hack/Cargo.toml
+  [dependencies]
+  tracing-core = { version = "0.1", features = ["valuable"] }
+  ```
+
+  This applies to `dep-format-version` 3 and above.
+
+- `cargo hakari generate` could miss a dependency that the workspace-hack itself
+  caused to be built in a different way on one of your `platforms`.
+
+  For example, say that `platforms` includes `x86_64-unknown-linux-gnu`, and
+  that you have two crates, `server` and `cli`:
+
+  ```toml
+  # server/Cargo.toml
+  [dependencies]
+  mio = { version = "1", features = ["net"] }
+
+  [target.'cfg(target_os = "linux")'.dependencies]
+  log = { version = "0.4", features = ["std"] }
+
+  # cli/Cargo.toml
+  [dependencies]
+  mio = "1"
+
+  [target.'cfg(target_os = "linux")'.dependencies]
+  mio = { version = "1", features = ["net"] }
+  log = { version = "0.4", features = ["std"] }
+  ```
+
+  Previously, `cargo hakari generate` only listed `mio`:
+
+  ```toml
+  # workspace-hack/Cargo.toml
+  [dependencies]
+  mio = { version = "1", features = ["net"] }
+  ```
+
+  But `mio` depends on `log` without its `std` feature. So on Linux, the
+  workspace-hack itself built `log` without `std`, while `server` and `cli`
+  built it with `std`, and `cargo hakari verify` failed.
+
+  `cargo hakari generate` now also lists `log` for Linux:
+
+  ```toml
+  # workspace-hack/Cargo.toml
+  [dependencies]
+  mio = { version = "1", features = ["net"] }
+
+  [target.x86_64-unknown-linux-gnu.dependencies]
+  log = { version = "0.4", default-features = false, features = ["std"] }
+  ```
 
 ## [0.9.39] - 2026-09-19
 

@@ -32,6 +32,15 @@
 
   The generated output may have new features as a result. In rare cases, one of
   them isn't strictly needed, which is harmless.
+- Hakari now notices if a dependency that it lists for every platform causes
+  another one to be built in a different way on a particular platform. For
+  example, say that hakari lists `mio`, which depends on `log` without its `std`
+  feature, but on Linux, your own crates always use `log` with `std`. Hakari now
+  also lists `log` with `std` for Linux. Previously, it could miss this, and the
+  generated workspace-hack failed verification.
+
+  The generated output may have new lines as a result. In rare cases, one of them
+  isn't strictly needed, which is harmless.
 
 ## [0.18.0] - 2026-09-19
 
