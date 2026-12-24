@@ -24,6 +24,14 @@
 
 - Errors from parsing a `HakariConfig` now point at the line and column of the
   problem.
+- With dep format version 3 and above, hakari no longer leaves out a feature that
+  another feature turns on only on some platforms. For example, `tracing-core`
+  0.1.32's `default` feature turns on `valuable`, but only with
+  `--cfg tracing_unstable`. Previously, hakari left out `valuable` if `default`
+  was listed, and the generated workspace-hack failed verification.
+
+  The generated output may have new features as a result. In rare cases, one of
+  them isn't strictly needed, which is harmless.
 
 ## [0.18.0] - 2026-09-19
 

@@ -18,7 +18,7 @@ use guppy::{
         cargo::{BuildPlatform, CargoOptions, CargoResolverVersion, CargoSet, InitialsPlatform},
         feature::{FeatureId, FeatureLabel, FeatureSet, StandardFeatures, named_feature_filter},
     },
-    platform::{Platform, PlatformSpec, TargetFeatures},
+    platform::{EnabledTernary, Platform, PlatformSpec, TargetFeatures},
 };
 use iddqd::{BiHashMap, IdOrdMap};
 use rayon::prelude::*;
@@ -932,6 +932,7 @@ impl<'g> Hakari<'g> {
             &builder.final_excludes,
             builder.dep_format_version,
             builder.output_single_feature,
+            builder.resolver,
         );
 
         Self {
@@ -1674,6 +1675,7 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
         final_excludes: &HashSet<&'g PackageId>,
         dep_format: DepFormatVersion,
         output_single_feature: bool,
+        resolver: CargoResolverVersion,
     ) -> OutputMap<'g> {
         // Remove all features that are already unified in the "always" set.
         for &build_platform in BuildPlatform::VALUES {
@@ -1692,7 +1694,12 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
             };
 
             if dep_format >= DepFormatVersion::V3 {
-                Self::filter_root_features(&mut always_map, output_single_feature);
+                let section_platforms = SectionPlatforms::new(always_key, self.platforms, resolver);
+                Self::filter_root_features(
+                    &mut always_map,
+                    &section_platforms,
+                    output_single_feature,
+                );
             }
 
             for (key, inner_map) in &mut self.output_map {
@@ -1701,7 +1708,12 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
                     continue;
                 }
                 if dep_format >= DepFormatVersion::V3 {
-                    Self::filter_root_features(inner_map, output_single_feature);
+                    let section_platforms = SectionPlatforms::new(*key, self.platforms, resolver);
+                    Self::filter_root_features(
+                        inner_map,
+                        &section_platforms,
+                        output_single_feature,
+                    );
                 }
 
                 for (package_id, (_always_package, always_features)) in &always_map {
@@ -1747,22 +1759,33 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
     ///
     /// As a heuristic, we assume that all root features are public.
     ///
-    /// There aren't any platform-related considerations here, because internal feature dependencies
-    /// aren't platform-specific.
+    /// Internal feature dependencies can be platform-specific, so a feature is only removed if the
+    /// remaining features turn it on for every platform in `section_platforms`.
     fn filter_root_features(
         inner_map: &mut BTreeMap<&'g PackageId, (PackageMetadata<'g>, BTreeSet<&'g str>)>,
+        section_platforms: &SectionPlatforms,
         output_single_feature: bool,
     ) {
         inner_map.retain(|_, (package, features)| {
+            // `root_features` doesn't look at platforms. A feature that isn't a
+            // root feature might only be turned on for some platforms, so only
+            // remove it if the other features turn it on for all of them.
             let root_features = Self::root_features(package, features);
+            let mut kept = features.clone();
+            for &feature in features.difference(&root_features) {
+                kept.remove(feature);
+                if !section_platforms.turned_on_everywhere(package, &kept, feature) {
+                    kept.insert(feature);
+                }
+            }
 
-            if root_features.is_empty() {
-                // No features left -- remove it from the map if output_single_feature is false. If
+            if kept.is_empty() {
+                // No features -- remove it from the map if output_single_feature is false. If
                 // it's true, then we might be tracking a feature set that was originally provided
                 // as empty to us.
                 output_single_feature && features.is_empty()
             } else {
-                *features = root_features;
+                *features = kept;
                 true
             }
         });
@@ -1791,6 +1814,86 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
                 }
             })
             .collect()
+    }
+}
+
+/// The platforms that a section of the output applies to.
+#[derive(Clone, Debug)]
+struct SectionPlatforms {
+    /// The platforms to evaluate a package's platform-specific
+    /// dependencies against.
+    ///
+    /// This is a list rather than one `PlatformSpec::Platforms`, because that
+    /// variant checks whether a dependency is enabled on any of its platforms.
+    /// A feature can only be removed if it's turned on for every platform.
+    platform_specs: Vec<PlatformSpec>,
+}
+
+impl SectionPlatforms {
+    fn new(output_key: OutputKey, platforms: &PlatformMap, resolver: CargoResolverVersion) -> Self {
+        let ignores_platforms = match resolver {
+            CargoResolverVersion::V1 | CargoResolverVersion::V1Install => true,
+            CargoResolverVersion::V2 | CargoResolverVersion::V3 => false,
+            // `CargoResolverVersion` is non-exhaustive. If a new resolver is
+            // added, it's always safe to look at platforms, because that can
+            // only keep more features.
+            _ => false,
+        };
+        if ignores_platforms {
+            // Version 1 of the resolver turns on features through
+            // platform-specific dependencies, even on platforms where those
+            // dependencies aren't built.
+            return Self {
+                platform_specs: vec![PlatformSpec::Any],
+            };
+        }
+
+        let platform_specs = platforms
+            .inputs_for_output(output_key.platform)
+            .into_iter()
+            .map(|input| platforms.platform_spec(input))
+            .collect();
+        Self { platform_specs }
+    }
+
+    /// Returns true if asking for only the features in `listed` turns on
+    /// `feature` for every one of these platforms.
+    fn turned_on_everywhere<'g>(
+        &self,
+        package: &PackageMetadata<'g>,
+        listed: &BTreeSet<&'g str>,
+        feature: &'g str,
+    ) -> bool {
+        let feature_id = FeatureId::named(package.id(), feature);
+        self.platform_specs.iter().all(|platform_spec| {
+            Self::turned_on(package, listed, platform_spec)
+                .contains(feature_id)
+                .expect("feature is known to the graph")
+        })
+    }
+
+    fn turned_on<'g>(
+        package: &PackageMetadata<'g>,
+        listed: &BTreeSet<&'g str>,
+        platform_spec: &PlatformSpec,
+    ) -> FeatureSet<'g> {
+        let listed_ids = listed
+            .iter()
+            .map(|feature| FeatureId::named(package.id(), feature));
+        package
+            .graph()
+            .feature_graph()
+            .query_forward(listed_ids)
+            .expect("listed features are known to the graph")
+            .resolve_with_fn(|_, link| {
+                // If target features are unknown, the result can be `Unknown`.
+                // The feature might be off in that case, so only `Enabled`
+                // counts as turning it on.
+                link.to().package_id() == package.id()
+                    && [link.normal(), link.build()]
+                        .iter()
+                        .any(|status| status.enabled_on(platform_spec) == EnabledTernary::Enabled)
+            })
     }
 }
 
@@ -2497,6 +2600,70 @@ mod tests {
     // --- Platform-specific features ---
 
     #[test]
+    fn platform_specific_feature_kept_in_top_level_section() {
+        // `one` builds `x` without any features, and `two` builds it with `q` and
+        // `y`. `q` only turns on `y` on Windows, so hakari must list both.
+        //
+        // `y` turns on `z` on every platform, so `z` doesn't need to be listed.
+        let workspace = platform_specific_feature_workspace("cfg(windows)", None);
+        for flags in [&[][..], &[None]] {
+            workspace.assert_output_verifies(
+                flags,
+                &[OutputSection {
+                    triple: None,
+                    build_platform: BuildPlatform::Target,
+                    packages: BTreeMap::from([
+                        ("unified", BTreeSet::from(["p"])),
+                        ("x", BTreeSet::from(["q", "y"])),
+                    ]),
+                }],
+            );
+        }
+    }
+
+    #[test]
+    fn platform_specific_feature_in_target_section() {
+        // This is like `platform_specific_feature_kept_in_top_level_section`,
+        // except `one` and `two` only depend on `x` on Unix, so `x` goes in the
+        // Linux section.
+        let q = BTreeSet::from(["q"]);
+        let q_y = BTreeSet::from(["q", "y"]);
+        let cases = [
+            // `q` turns on `y` on Linux, so `y` doesn't need to be listed.
+            ("cfg(unix)", &[None][..], &q),
+            // `q` doesn't turn on `y` on Linux.
+            ("cfg(windows)", &[None], &q_y),
+            // Hakari doesn't know whether AVX2 is available, so `q` might not turn
+            // on `y`.
+            (r#"cfg(target_feature = "avx2")"#, &[None], &q_y),
+            // `q` turns on `y` without `my_flag`, but not with it.
+            ("cfg(not(my_flag))", &[None], &q),
+            ("cfg(not(my_flag))", &[Some("my_flag")], &q_y),
+            // The section applies to builds both with and without `my_flag`.
+            ("cfg(not(my_flag))", &[None, Some("my_flag")], &q_y),
+        ];
+        for (y_target, flags, x_features) in cases {
+            eprintln!("y is under {y_target}, platform flags are {flags:?}");
+            platform_specific_feature_workspace(y_target, Some("cfg(unix)"))
+                .assert_output_verifies(
+                    flags,
+                    &[
+                        OutputSection {
+                            triple: None,
+                            build_platform: BuildPlatform::Target,
+                            packages: BTreeMap::from([("unified", BTreeSet::from(["p"]))]),
+                        },
+                        OutputSection {
+                            triple: Some(SHARED_TRIPLE),
+                            build_platform: BuildPlatform::Target,
+                            packages: BTreeMap::from([("x", x_features.clone())]),
+                        },
+                    ],
+                );
+        }
+    }
+
+    #[test]
     fn platform_specific_feature_with_resolver_1() {
         // Version 1 of the resolver turns on `y` through `q` on every platform, even
         // though `x` only depends on `y` on Windows.
@@ -2657,12 +2824,12 @@ mod tests {
         }
     }
 
-    struct TempWorkspace {
+    pub(super) struct TempWorkspace {
         dir: Utf8TempDir,
     }
 
     impl TempWorkspace {
-        fn new(third_party: &[(&str, &str)], members: &[(&str, &str)]) -> Self {
+        pub(super) fn new(third_party: &[(&str, &str)], members: &[(&str, &str)]) -> Self {
             let dir = Utf8TempDir::with_prefix("hakari-").expect("temp dir created");
             for (name, manifest) in third_party {
                 write_package(&dir.path().join("third-party").join(name), name, manifest);
@@ -2680,7 +2847,7 @@ mod tests {
             Self { dir }
         }
 
-        fn graph(&self) -> PackageGraph {
+        pub(super) fn graph(&self) -> PackageGraph {
             MetadataCommand::new()
                 .manifest_path(self.dir.path().join("workspace/Cargo.toml"))
                 .build_graph()
@@ -2732,7 +2899,7 @@ mod tests {
         .expect("package manifest written");
     }
 
-    fn shared_triple_builder<'g>(
+    pub(super) fn shared_triple_builder<'g>(
         graph: &'g PackageGraph,
         flags: &[Option<&'static str>],
     ) -> HakariBuilder<'g> {
@@ -2754,5 +2921,187 @@ mod tests {
             .collect();
         builder.platforms = PlatformMap::new(platforms);
         builder
+    }
+}
+
+#[cfg(all(test, feature = "proptest1"))]
+mod proptests {
+    use super::{
+        tests::{TempWorkspace, shared_triple_builder},
+        *,
+    };
+    use proptest::{
+        collection::{btree_set, vec},
+        option,
+        prelude::*,
+        sample::select,
+    };
+
+    const RANDOM_FEATURES: [&str; 4] = ["a", "b", "dep-one", "dep-two"];
+
+    /// Returns a random manifest for a package with the features in
+    /// `RANDOM_FEATURES`. `dep-one` and `dep-two` are also optional dependencies.
+    fn random_features_manifest() -> impl Strategy<Value = String> {
+        let feature_values = btree_set(
+            select(vec![
+                "a",
+                "b",
+                "dep-one",
+                "dep-one/r",
+                "dep-two/r",
+                "dep-two?/r",
+            ]),
+            0..3,
+        );
+        let dep_target = option::of(select(vec![
+            "cfg(unix)",
+            "cfg(windows)",
+            "cfg(my_flag)",
+            "cfg(not(my_flag))",
+        ]));
+        let dep_section = select(vec!["dependencies", "build-dependencies"]);
+        (
+            vec(feature_values, RANDOM_FEATURES.len()),
+            vec((dep_target, dep_section), 2),
+        )
+            .prop_map(|(feature_values, deps)| {
+                let mut manifest = "[features]\n".to_owned();
+                for (feature, mut values) in RANDOM_FEATURES.into_iter().zip(feature_values) {
+                    // Cargo doesn't allow features to turn on themselves.
+                    values.remove(feature);
+                    let mut values: Vec<_> = values.into_iter().map(str::to_owned).collect();
+                    if feature.starts_with("dep-") {
+                        values.push(format!("dep:{feature}"));
+                    }
+                    manifest.push_str(&format!("{feature} = {values:?}\n"));
+                }
+                for (name, (target, section)) in ["dep-one", "dep-two"].into_iter().zip(deps) {
+                    let table = match target {
+                        Some(target) => format!("target.'{target}'.{section}"),
+                        None => section.to_owned(),
+                    };
+                    manifest.push_str(&format!(
+                        "[{table}.{name}]\n\
+                         path = \"../../third-party/{name}\"\n\
+                         optional = true\n",
+                    ));
+                }
+                manifest
+            })
+    }
+
+    /// Tests that filtering a line doesn't change which features are turned on,
+    /// and that every feature it keeps other than the root features is needed.
+    #[test]
+    fn filtered_features_turn_on_the_same_features() {
+        let line = (
+            btree_set(select(RANDOM_FEATURES.to_vec()), 1..=RANDOM_FEATURES.len()),
+            vec(select(vec![None, Some("my_flag")]), 1..4),
+            any::<CargoResolverVersion>(),
+        );
+        // Each case runs `cargo metadata`, which is slow. So limit the number of
+        // cases, and test several lines in each one.
+        let strategy = (random_features_manifest(), vec(line, 1..16));
+        proptest!(ProptestConfig::with_cases(64), |((manifest, lines) in strategy)| {
+            let dep_manifest = "[features]\nr = []\n";
+            let workspace = TempWorkspace::new(
+                &[("dep-one", dep_manifest), ("dep-two", dep_manifest)],
+                &[("x", &manifest)],
+            );
+            let graph = workspace.graph();
+            let package = graph.workspace().member_by_name("x").expect("x is a member");
+            for (asked_for, flags, resolver) in lines {
+                let platforms = shared_triple_builder(&graph, &flags).platforms;
+
+                // Asks guppy's Cargo simulation which of the package's features are on.
+                let turned_on = |features: &BTreeSet<&str>, platform_spec: &PlatformSpec| {
+                    let feature_ids = features
+                        .iter()
+                        .map(|feature| FeatureId::named(package.id(), feature));
+                    let mut options = CargoOptions::new();
+                    options.set_resolver(resolver).set_platform(platform_spec.clone());
+                    let cargo_set = graph
+                        .feature_graph()
+                        .resolve_ids(feature_ids)
+                        .expect("features are known to the graph")
+                        .into_cargo_set(&options)
+                        .expect("Cargo build simulated");
+                    let feature_list = cargo_set
+                        .target_features()
+                        .features_for(package.id())
+                        .expect("package is known to the graph")
+                        .expect("package is built");
+                    feature_list.named_features().collect::<BTreeSet<_>>()
+                };
+
+                let (first_input, _) = platforms.inputs().next().expect("there's an input platform");
+                let sections = [
+                    (OutputPlatform::Always, vec![PlatformSpec::Always]),
+                    (
+                        platforms.output_for_input(InputPlatform::Platform(first_input)),
+                        platforms
+                            .inputs()
+                            .map(|(_, platform)| PlatformSpec::from(platform.clone()))
+                            .collect(),
+                    ),
+                ];
+                for (platform, platform_specs) in sections {
+                    let output_key = OutputKey {
+                        platform,
+                        build_platform: BuildPlatform::Target,
+                    };
+                    let section_platforms = SectionPlatforms::new(output_key, &platforms, resolver);
+
+                    // Lines come from simulated builds, so before filtering, they have
+                    // every feature that they turn on.
+                    let mut features = asked_for.clone();
+                    loop {
+                        let added: BTreeSet<_> = platform_specs
+                            .iter()
+                            .flat_map(|spec| turned_on(&features, spec))
+                            .collect();
+                        if added.is_subset(&features) {
+                            break;
+                        }
+                        features.extend(added);
+                    }
+
+                    let mut inner_map = BTreeMap::from([(package.id(), (package, features.clone()))]);
+                    OutputMapBuild::filter_root_features(&mut inner_map, &section_platforms, false);
+                    let (_, filtered) = &inner_map[package.id()];
+
+                    let same_features = |candidate: &BTreeSet<&str>| {
+                        platform_specs
+                            .iter()
+                            .all(|spec| turned_on(candidate, spec) == turned_on(&features, spec))
+                    };
+                    assert!(
+                        filtered.is_subset(&features),
+                        "{filtered:?} only has features from {features:?}"
+                    );
+                    assert!(
+                        same_features(filtered),
+                        "{filtered:?} turns on the same features as {features:?} \
+                         for {platform:?}, with manifest:\n{manifest}"
+                    );
+
+                    let root_features = OutputMapBuild::root_features(&package, &features);
+                    assert!(
+                        root_features.is_subset(filtered),
+                        "{filtered:?} has all of the root features {root_features:?} \
+                         for {platform:?}, with manifest:\n{manifest}"
+                    );
+                    for &feature in filtered.difference(&root_features) {
+                        let mut others = filtered.clone();
+                        others.remove(feature);
+                        assert!(
+                            !same_features(&others),
+                            "{feature} is needed in {filtered:?} \
+                             for {platform:?}, with manifest:\n{manifest}"
+                        );
+                    }
+                }
+            }
+        });
     }
 }
