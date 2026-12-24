@@ -8,6 +8,11 @@
 - `cli_ops::ApplyError` now reports what went wrong through
   a new `ApplyErrorKind` enum.
 
+### Fixed
+
+- Errors from parsing a `HakariConfig` now point at the line and column of the
+  problem.
+
 ## [0.18.0] - 2026-09-19
 
 ### Added

@@ -25,6 +25,9 @@ All notable changes to this project will be documented in this file.
   valid UTF-8. In that case, it also now reads the package graph with the
   `cargo` that `CARGO` points to, rather than with `cargo` from `PATH`.
 
+- Errors from parsing `hakari.toml` now point at the line and column of the
+  problem.
+
 ## [0.9.39] - 2026-09-19
 
 ### Added
