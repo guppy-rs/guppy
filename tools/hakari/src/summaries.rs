@@ -6,15 +6,19 @@
 //! Requires the `cli-support` feature to be enabled.
 
 use crate::{
-    HakariBuilder, HakariOutputOptions, TomlOutError, UnifyTargetHost,
+    HakariBuilder, HakariOutputOptions, PlatformError, TomlOutError, UnifyTargetHost,
     hakari::{DepFormatVersion, WorkspaceHackLineStyle},
 };
-use guppy::graph::{PackageGraph, cargo::CargoResolverVersion, summaries::PackageSetSummary};
+use guppy::{
+    graph::{PackageGraph, cargo::CargoResolverVersion, summaries::PackageSetSummary},
+    platform::PlatformSummary,
+};
 use serde::{
     Deserialize, Deserializer, Serialize,
     de::{MapAccess, Visitor, value::MapAccessDeserializer},
 };
 use std::{collections::BTreeMap, fmt, str::FromStr};
+use thiserror::Error;
 
 /// The location of the configuration used by `cargo hakari`, relative to the workspace root.
 pub static DEFAULT_CONFIG_PATH: &str = ".config/hakari.toml";
@@ -113,8 +117,8 @@ struct HakariConfigDe {
     dep_format_version: DepFormatVersion,
     #[serde(default)]
     workspace_hack_line_style: WorkspaceHackLineStyle,
-    #[serde(default)]
-    platforms: Vec<String>,
+    #[serde(default, with = "platforms_impl")]
+    platforms: Vec<PlatformSummary>,
     #[serde(default)]
     traversal_excludes: PackageSetSummary,
     #[serde(default)]
@@ -175,8 +179,12 @@ pub struct HakariBuilderSummary {
     pub workspace_hack_line_style: WorkspaceHackLineStyle,
 
     /// The platforms used by the `HakariBuilder`.
-    #[serde(default)]
-    pub platforms: Vec<String>,
+    ///
+    /// In a config file, each platform is either a triple string or a table.
+    /// For more, see [the `cargo hakari`
+    /// documentation](https://docs.rs/cargo-hakari/latest/cargo_hakari/config).
+    #[serde(default, with = "platforms_impl")]
+    pub platforms: Vec<PlatformSummary>,
 
     /// The list of packages excluded during graph traversals.
     #[serde(default)]
@@ -209,8 +217,8 @@ impl HakariBuilderSummary {
                 .map(|package| package.name().to_string()),
             platforms: builder
                 .platforms()
-                .map(|triple_str| triple_str.to_owned())
-                .collect::<Vec<_>>(),
+                .map(|platform| platform.to_summary())
+                .collect(),
             resolver: builder.resolver(),
             traversal_excludes: PackageSetSummary::from_package_ids(
                 builder.graph(),
@@ -241,7 +249,7 @@ impl HakariBuilderSummary {
     pub fn to_hakari_builder<'g>(
         &self,
         graph: &'g PackageGraph,
-    ) -> Result<HakariBuilder<'g>, guppy::Error> {
+    ) -> Result<HakariBuilder<'g>, FromSummaryError> {
         HakariBuilder::from_summary(graph, self)
     }
 
@@ -292,6 +300,34 @@ impl HakariBuilder<'_> {
     }
 }
 
+/// An error that occurred while creating a [`HakariBuilder`] from a
+/// [`HakariBuilderSummary`].
+#[derive(Debug, Error)]
+#[non_exhaustive]
+pub enum FromSummaryError {
+    /// The summary names a package, registry, or target triple that guppy
+    /// couldn't find.
+    #[error(transparent)]
+    Guppy {
+        /// The error from guppy.
+        #[from]
+        error: guppy::Error,
+    },
+
+    /// The summary has a custom platform, or a platform with an invalid flag or
+    /// target feature.
+    ///
+    /// Deserializing a summary rejects these too, so you only get this variant
+    /// if your own code added such a platform to
+    /// [`platforms`](HakariBuilderSummary::platforms).
+    #[error(transparent)]
+    Platform {
+        /// Which platform was rejected, and why.
+        #[from]
+        error: PlatformError,
+    },
+}
+
 /// Options for `hakari` TOML output, in serializable form.
 ///
 /// TODO: add a configuration.md file.
@@ -330,6 +366,58 @@ impl OutputOptionsSummary {
             absolute_paths: self.absolute_paths,
             builder_summary: self.builder_summary,
         }
+    }
+}
+
+mod platforms_impl {
+    use super::*;
+    use serde::{Serializer, de};
+
+    /// Writes the platforms as triple strings, or as tables if any of them sets
+    /// options such as flags.
+    ///
+    /// Earlier versions of hakari only wrote strings. We still write strings
+    /// when we can, so that upgrading hakari doesn't change the
+    /// `builder-summary` comment in a generated `Cargo.toml`. If one platform
+    /// needs a table, we write tables for all of them.
+    pub fn serialize<S>(platforms: &[PlatformSummary], serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        if platforms.iter().all(|platform| platform.is_triple_only()) {
+            serializer.collect_seq(platforms.iter().map(|platform| &platform.triple))
+        } else {
+            platforms.serialize(serializer)
+        }
+    }
+
+    pub fn deserialize<'de, D>(deserializer: D) -> Result<Vec<PlatformSummary>, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let platforms = Vec::<CheckedPlatform>::deserialize(deserializer)?;
+        Ok(platforms
+            .into_iter()
+            .map(|CheckedPlatform(platform)| platform)
+            .collect())
+    }
+
+    /// A [`PlatformSummary`] that fails to deserialize if it's a custom
+    /// platform, or has an invalid flag or target feature.
+    ///
+    /// We check this while deserializing each platform, rather than after
+    /// reading the whole list, so that toml's error points at the platform with
+    /// the problem.
+    #[derive(Deserialize)]
+    struct CheckedPlatform(#[serde(deserialize_with = "deserialize_checked")] PlatformSummary);
+
+    fn deserialize_checked<'de, D>(deserializer: D) -> Result<PlatformSummary, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let platform = PlatformSummary::deserialize(deserializer)?;
+        PlatformError::check_summary(&platform).map_err(de::Error::custom)?;
+        Ok(platform)
     }
 }
 
@@ -388,6 +476,7 @@ mod registries_impl {
 mod tests {
     use super::*;
     use fixtures::json::*;
+    use guppy::errors::CfgErrorKind;
 
     #[test]
     fn parse_registries() {
@@ -441,6 +530,148 @@ mod tests {
     }
 
     #[test]
+    fn platforms_serialize_uniformly() {
+        let cases = [
+            (
+                r#"["x86_64-unknown-linux-gnu", { triple = "aarch64-apple-darwin" }]"#,
+                concat!(
+                    "platforms = ['x86_64-unknown-linux-gnu', 'aarch64-apple-darwin']\n",
+                    "\n",
+                    "[traversal-excludes]\n",
+                ),
+            ),
+            (
+                r#"[{ triple = "aarch64-apple-darwin", debug-assertions = false }]"#,
+                concat!(
+                    "\n",
+                    "[[platforms]]\n",
+                    "triple = 'aarch64-apple-darwin'\n",
+                    "target-features = 'unknown'\n",
+                    "debug-assertions = false\n",
+                    "\n",
+                    "[traversal-excludes]\n",
+                ),
+            ),
+            (
+                r#"[
+                    "x86_64-unknown-linux-gnu",
+                    { triple = "x86_64-unknown-linux-gnu", flags = ["foo", 'foo="bar"'] },
+                    { triple = "aarch64-apple-darwin", target-features = ["neon"] },
+                    { triple = "aarch64-apple-darwin", debug-assertions = false },
+                ]"#,
+                concat!(
+                    "\n",
+                    "[[platforms]]\n",
+                    "triple = 'x86_64-unknown-linux-gnu'\n",
+                    "target-features = 'unknown'\n",
+                    "\n",
+                    "[[platforms]]\n",
+                    "triple = 'x86_64-unknown-linux-gnu'\n",
+                    "target-features = 'unknown'\n",
+                    "flags = ['foo', 'foo=\"bar\"']\n",
+                    "\n",
+                    "[[platforms]]\n",
+                    "triple = 'aarch64-apple-darwin'\n",
+                    "target-features = ['neon']\n",
+                    "\n",
+                    "[[platforms]]\n",
+                    "triple = 'aarch64-apple-darwin'\n",
+                    "target-features = 'unknown'\n",
+                    "debug-assertions = false\n",
+                    "\n",
+                    "[traversal-excludes]\n",
+                ),
+            ),
+        ];
+        let graph = JsonFixture::metadata1().graph();
+        for (platforms, expected) in cases {
+            let summary: HakariBuilderSummary =
+                toml::from_str(&format!("resolver = \"2\"\nplatforms = {platforms}\n"))
+                    .expect("deserialized from TOML");
+            let summary2 = summary
+                .to_hakari_builder(graph)
+                .expect("summary => builder conversion")
+                .to_summary();
+            assert_eq!(summary, summary2, "platforms are kept in the builder");
+
+            let serialized = summary.to_string().expect("serialized to TOML");
+            assert!(
+                serialized.contains(expected),
+                "serialized form:\n{serialized}\ncontains:\n{expected}"
+            );
+            let summary3: HakariBuilderSummary =
+                toml::from_str(&serialized).expect("deserialized from TOML");
+            assert_eq!(summary, summary3, "summary roundtrips");
+        }
+    }
+
+    #[test]
+    fn invalid_platforms_fail_to_deserialize() {
+        let triple = "x86_64-unknown-linux-gnu";
+        let cases = [
+            (
+                r#"{ triple = "x86_64-unknown-linux-gnu", flags = ["unix"] }"#,
+                PlatformError::InvalidFlag {
+                    triple: triple.to_owned(),
+                    flag: "unix".to_owned(),
+                    kind: CfgErrorKind::Builtin,
+                },
+            ),
+            (
+                r#"{ triple = "x86_64-unknown-linux-gnu", target-features = ["-avx2"] }"#,
+                PlatformError::InvalidTargetFeature {
+                    triple: triple.to_owned(),
+                    feature: "-avx2".to_owned(),
+                },
+            ),
+            (
+                r#"{ triple = "my-target", custom-json = "{}" }"#,
+                PlatformError::CustomPlatform {
+                    triple: "my-target".to_owned(),
+                },
+            ),
+            (
+                r#"{ triple = "my-target", custom-cfg = "unix" }"#,
+                PlatformError::CustomPlatform {
+                    triple: "my-target".to_owned(),
+                },
+            ),
+        ];
+        for (platform, expected) in cases {
+            let input = format!("resolver = \"2\"\nplatforms = [{platform}]\n");
+            let summary_error = toml::from_str::<HakariBuilderSummary>(&input)
+                .expect_err("an invalid platform is rejected in a summary");
+            assert_eq!(summary_error.message(), expected.to_string());
+            let config_error = input
+                .parse::<HakariConfig>()
+                .expect_err("an invalid platform is rejected in a config");
+            assert_eq!(config_error.message(), expected.to_string());
+        }
+    }
+
+    #[test]
+    fn invalid_platform_set_in_code_is_rejected() {
+        let triple = "x86_64-unknown-linux-gnu";
+        let mut summary: HakariBuilderSummary =
+            toml::from_str("resolver = \"2\"\n").expect("deserialized from TOML");
+        summary.platforms = vec![PlatformSummary::new(triple).with_added_flags(["--cfg foo"])];
+        let error = summary
+            .to_hakari_builder(JsonFixture::metadata1().graph())
+            .expect_err("an invalid platform is rejected");
+        let FromSummaryError::Platform { error } = error else {
+            panic!("expected Platform, found {error:?}");
+        };
+        assert_eq!(
+            error,
+            PlatformError::InvalidFlag {
+                triple: triple.to_owned(),
+                flag: "--cfg foo".to_owned(),
+                kind: CfgErrorKind::InvalidName,
+            },
+        );
+    }
+
+    #[test]
     fn config_rejects_sequence() {
         let sequence = toml::Value::Array(vec!["workspace-hack".into(), "2".into()]);
         let error = sequence
@@ -467,6 +698,27 @@ mod tests {
                     "my-registry = { indx = \"https://example.com/index\" }\n",
                 ),
                 "line 3, column 17",
+            ),
+            (
+                concat!(
+                    "resolver = \"2\"\n",
+                    "platforms = [\n",
+                    "  \"x86_64-unknown-linux-gnu\",\n",
+                    "  { triple = \"x86_64-unknown-linux-gnu\", flags = [\"unix\"] },\n",
+                    "]\n",
+                ),
+                "line 4, column 3",
+            ),
+            (
+                concat!(
+                    "resolver = \"2\"\n",
+                    "[[platforms]]\n",
+                    "triple = \"x86_64-unknown-linux-gnu\"\n",
+                    "[[platforms]]\n",
+                    "triple = \"x86_64-unknown-linux-gnu\"\n",
+                    "target-features = [\"+sse2\"]\n",
+                ),
+                "line 4, column 1",
             ),
         ];
         for (input, location) in cases {

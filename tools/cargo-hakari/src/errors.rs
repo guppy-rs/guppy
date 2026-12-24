@@ -6,7 +6,7 @@ use camino::Utf8PathBuf;
 use hakari::{
     CargoTomlError, TomlOutError,
     cli_ops::{self, ApplyError},
-    summaries::HakariConfig,
+    summaries::{FromSummaryError, HakariConfig},
 };
 use indenter::{Format, indented};
 use owo_colors::OwoColorize;
@@ -58,7 +58,7 @@ pub enum ExpectedError {
     ConfigResolveFailed {
         config_path: Utf8PathBuf,
         #[source]
-        error: Box<guppy::Error>,
+        error: Box<FromSummaryError>,
     },
     #[error(
         "`hakari-package` is not set in {config_path}, so cargo hakari can't \
@@ -728,7 +728,9 @@ mod tests {
             Example {
                 error: ExpectedError::ConfigResolveFailed {
                     config_path: "/workspace/.config/hakari.toml".into(),
-                    error: Box::new(guppy::Error::UnknownWorkspaceName("nope".to_owned())),
+                    error: Box::new(FromSummaryError::Guppy {
+                        error: guppy::Error::UnknownWorkspaceName("nope".to_owned()),
+                    }),
                 },
                 report: file!["snapshots/errors/config_resolve_failed.txt"],
                 one_line: "failed to resolve Hakari config at /workspace/.config/hakari.toml",

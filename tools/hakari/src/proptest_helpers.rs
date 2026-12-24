@@ -60,13 +60,12 @@ impl<'g> HakariBuilder<'g> {
                 )| {
                     let mut builder = HakariBuilder::new(graph, hakari_id)
                         .expect("HakariBuilder::new returned an error");
-                    let platforms: Vec<_> = platforms
-                        .iter()
-                        .map(|platform| platform.triple_str().to_owned())
-                        .collect();
+                    let platforms = platforms.into_iter().map(|platform| {
+                        Platform::from_triple(platform.triple().clone(), TargetFeatures::Unknown)
+                    });
                     builder
                         .set_platforms(platforms)
-                        .expect("all platforms are known")
+                        .expect("all platforms are valid")
                         .set_resolver(version)
                         .add_traversal_excludes(traversal_excludes)
                         .expect("traversal excludes obtained from PackageGraph should work")
@@ -90,9 +89,13 @@ mod test {
         summaries::{HakariBuilderSummary, HakariConfig, OutputOptionsSummary},
     };
     use fixtures::json::JsonFixture;
-    use guppy::graph::{DependencyDirection, PackageMetadata};
+    use guppy::{
+        graph::{DependencyDirection, PackageMetadata},
+        platform::{Cfg, CfgKeyValue, CfgName},
+    };
+    use indexmap::IndexSet;
     use proptest::{
-        collection::btree_map,
+        collection::{btree_map, btree_set},
         option,
         sample::{Index, select},
     };
@@ -118,6 +121,48 @@ mod test {
                 assert_eq!(summary, summary2, "summary roundtripped correctly");
             });
         }
+    }
+
+    /// Ensures that platforms with flags and target features roundtrip through
+    /// the summary written as a comment in the workspace-hack's Cargo.toml.
+    #[test]
+    fn platform_options_roundtrip_through_comment() {
+        let graph = JsonFixture::metadata1().graph();
+        let platform = (
+            Platform::strategy(any::<TargetFeatures>()),
+            btree_set(cfg_strategy(), 0..4),
+            any::<bool>(),
+        )
+            .prop_map(|(mut platform, cfgs, debug_assertions)| {
+                platform.add_cfgs(cfgs);
+                platform.set_debug_assertions(debug_assertions);
+                platform
+            });
+        proptest!(|(platforms in vec(platform, 0..4))| {
+            let mut builder = HakariBuilder::new(graph, None).expect("builder created");
+            builder
+                .set_platforms(platforms.iter().cloned())
+                .expect("platforms are valid");
+            let summary = builder.to_summary();
+
+            let mut comment = String::new();
+            summary.write_comment(&mut comment).expect("comment written");
+            let mut uncommented = String::new();
+            for line in comment.lines() {
+                let line = line.strip_prefix('#').expect("line is a comment");
+                uncommented.push_str(line.strip_prefix(' ').unwrap_or(line));
+                uncommented.push('\n');
+            }
+
+            let summary2: HakariBuilderSummary =
+                toml::from_str(&uncommented).expect("comment is valid TOML");
+            prop_assert_eq!(&summary, &summary2);
+            let builder2 = summary2
+                .to_hakari_builder(graph)
+                .expect("summary converted to a builder");
+            let platforms2: Vec<_> = builder2.platforms().cloned().collect();
+            prop_assert_eq!(platforms, platforms2);
+        });
     }
 
     /// Ensure that HakariBuilder's traversal_excludes and is_traversal_excluded match up.
@@ -336,23 +381,16 @@ mod test {
             proptest!(ProptestConfig::with_cases(32), |(
                 (mut repeated, pool, picks, repeat_from, repeat_to) in strategy
             )| {
-                let mut triples: Vec<String> = picks
-                    .iter()
-                    .map(|pick| pick.get(&pool).triple_str().to_owned())
-                    .collect();
-                // Repeat one of the triples, so that there's always a repeat.
-                let repeat = repeat_from.get(&triples).clone();
-                triples.insert(repeat_to.index(triples.len() + 1), repeat);
-                let mut seen = HashSet::new();
-                let distinct: Vec<String> = triples
-                    .iter()
-                    .filter(|triple| seen.insert(triple.as_str()))
-                    .cloned()
-                    .collect();
+                let mut platforms: Vec<Platform> =
+                    picks.iter().map(|pick| pick.get(&pool).clone()).collect();
+                // Repeat one of the platforms, so that there's always a repeat.
+                let repeat = repeat_from.get(&platforms).clone();
+                platforms.insert(repeat_to.index(platforms.len() + 1), repeat);
+                let distinct: IndexSet<Platform> = platforms.iter().cloned().collect();
 
                 let mut deduplicated = repeated.clone();
-                repeated.set_platforms(triples).expect("all platforms are known");
-                deduplicated.set_platforms(distinct).expect("all platforms are known");
+                repeated.set_platforms(platforms).expect("all platforms are valid");
+                deduplicated.set_platforms(distinct).expect("all platforms are valid");
 
                 let mut options = HakariOutputOptions::new();
                 options.set_absolute_paths(true);
@@ -370,5 +408,19 @@ mod test {
                 );
             });
         }
+    }
+
+    /// Returns a random cfg.
+    ///
+    /// About half of the `key="value"` cfgs have a value made up mostly of
+    /// characters that are treated specially in flags or in TOML strings, such as
+    /// `'` and `\`.
+    fn cfg_strategy() -> impl Strategy<Value = Cfg> {
+        let name = "[a-c]{1,2}".prop_map(|name| CfgName::new(name).expect("name is valid"));
+        let value = prop_oneof!["[a'\\\\\t\r`=() -]{0,6}", any::<String>()];
+        let key_value = ("[a-c]{1,2}", value).prop_filter_map("value is valid", |(key, value)| {
+            CfgKeyValue::new(key, value).ok()
+        });
+        prop_oneof![name.prop_map(Cfg::Name), key_value.prop_map(Cfg::KeyValue)]
     }
 }

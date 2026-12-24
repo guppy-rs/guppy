@@ -3,24 +3,66 @@
 <!-- next-header -->
 ## Unreleased - ReleaseDate
 
+### Added
+
+- Platforms can now have custom `--cfg` flags and target features
+  ([#850](https://github.com/guppy-rs/guppy/issues/850)):
+  - `HakariBuilder::set_platforms` accepts `Platform` instances. It returns a
+    `PlatformError` for a platform with an invalid flag or target feature, or
+    for one that's defined by target JSON or `rustc --print=cfg` output.
+  - In a serialized `HakariConfig` or `HakariBuilderSummary`, a platform can be
+    a triple string as before, or a table with a `triple` and optional `flags`,
+    `target-features`, and `debug-assertions`. For more, see [the `cargo hakari`
+    documentation](https://docs.rs/cargo-hakari/latest/cargo_hakari/config).
+- The output of `HakariExplain::display` and `VerifyErrors::display` now shows
+  the flags and target features of each platform, and whether its debug
+  assertions are off.
+
 ### Changed
 
+- `HakariBuilder::set_platforms` now takes `Platform` instances
+  rather than triple strings, and returns a `PlatformError` rather than a
+  `TargetSpecError`. To pass in a plain triple:
+
+  ```rust
+  // Before
+  builder.set_platforms(["x86_64-unknown-linux-gnu"])?;
+
+  // After
+  builder.set_platforms([Platform::new(
+      "x86_64-unknown-linux-gnu",
+      TargetFeatures::Unknown,
+  )?])?;
+  ```
+- `HakariBuilder::platforms` now returns `&Platform` instances
+  rather than triple strings. To get a triple, call `Platform::triple_str`.
+- `HakariBuilderSummary::platforms` is now a
+  `Vec<PlatformSummary>` rather than a `Vec<String>`. Summaries where every
+  platform is a plain triple are serialized as before, and existing
+  summaries continue to successfully deserialize.
+- `HakariBuilder::from_summary` and
+  `HakariBuilderSummary::to_hakari_builder` now return a new
+  `summaries::FromSummaryError` rather than `guppy::Error`.
+  `FromSummaryError::Guppy` carries the `guppy::Error` returned previously, and
+  `FromSummaryError::Platform` carries a `PlatformError`.
 - `HakariBuilder::to_summary` and `HakariBuilderSummary::new` now return a
   `HakariBuilderSummary` rather than a `Result`, since they can't fail. For the
   same reason, `TomlOutError::Platform` has been removed.
 - `cli_ops::ApplyError` now reports what went wrong through
   a new `ApplyErrorKind` enum.
 - The platform indexes in `internals::OutputKey` and `internals::ComputedMap`
-  are now separate types rather than `Option<usize>`:
+  are now the separate types `OutputPlatform` and `InputPlatform`, rather than
+  `Option<usize>`. In both types, `Always` replaces `None`.
   - `OutputKey::platform_idx` is now `OutputKey::platform`, an `OutputPlatform`.
-    There is one output platform per distinct triple, so a triple that is passed
-    to `HakariBuilder::set_platforms` more than once now has one set of entries
-    in `Hakari::output_map`. The generated TOML is unchanged.
-  - The keys of `ComputedMap` include an `InputPlatform`. There is one input
-    platform for each platform passed to `HakariBuilder::set_platforms`.
+    Other than `Always`, there is one output platform per distinct triple, so a
+    triple that is configured more than once now has one set of entries in
+    `Hakari::output_map`. The generated TOML is unchanged.
+  - The keys of `ComputedMap` include an `InputPlatform`. Other than `Always`,
+    there is one input platform for each platform passed to
+    `HakariBuilder::set_platforms`.
 
-  To look up an index, use the new `Hakari::output_triple` and
-  `Hakari::input_platform` methods instead of
+  To find the platform that an index refers to, use the new
+  `Hakari::output_triple` and `Hakari::input_platform` methods instead of
   `HakariBuilder::platforms().nth(idx)`.
 
 ### Fixed

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use crate::{
-    CargoTomlError, HakariCargoToml, TomlOutError,
+    CargoTomlError, HakariCargoToml, PlatformError, TomlOutError,
     explain::HakariExplain,
     platforms::{InputPlatform, InputPlatformIdx, OutputPlatform, OutputPlatformIdx, PlatformMap},
     registry::Registry,
@@ -12,18 +12,16 @@ use crate::{
 use debug_ignore::DebugIgnore;
 use guppy::{
     DependencyKind, PackageId,
-    errors::TargetSpecError,
     graph::{
         DependencyDirection, PackageGraph, PackageMetadata,
         cargo::{BuildPlatform, CargoOptions, CargoResolverVersion, CargoSet, InitialsPlatform},
         feature::{FeatureId, FeatureLabel, FeatureSet, StandardFeatures, named_feature_filter},
     },
-    platform::{EnabledTernary, Platform, PlatformSpec, TargetFeatures},
+    platform::{EnabledTernary, Platform, PlatformSpec},
 };
 use iddqd::{BiHashMap, IdOrdMap};
 use rayon::prelude::*;
 use std::{
-    borrow::Cow,
     collections::{BTreeMap, BTreeSet, HashSet},
     fmt,
     sync::Arc,
@@ -126,32 +124,63 @@ impl<'g> HakariBuilder<'g> {
     /// builds are commonly performed on a few platforms, `hakari` can output platform-specific
     /// instructions for those builds.
     ///
-    /// This currently supports target triples only, without further customization around
-    /// target features or flags. In the future, this may support `cfg()` expressions using
-    /// an [SMT solver](https://en.wikipedia.org/wiki/Satisfiability_modulo_theories).
+    /// Each platform can have `--cfg` flags and target features. If you don't
+    /// know which target features your builds use, pass in
+    /// [`TargetFeatures::Unknown`](guppy::platform::TargetFeatures::Unknown).
     ///
-    /// Call `set_platforms` with an empty list to reset to default behavior.
+    /// This replaces any platforms that were set earlier. Call `set_platforms`
+    /// with an empty list to reset to default behavior.
     ///
-    /// Returns an error if a platform wasn't known to [`target_spec`], the library `hakari` uses
-    /// to resolve platforms.
+    /// You can pass in the same triple more than once, with different flags or
+    /// target features. For example, if you build for x86_64 Linux both with
+    /// and without `--cfg tokio_unstable`, pass in two
+    /// `x86_64-unknown-linux-gnu` platforms, one with the flag and one without.
+    ///
+    /// The two platforms share the `[target.x86_64-unknown-linux-gnu]` section
+    /// of the output, where `hakari` puts the features that either one needs.
+    /// Cargo reads that section with or without the flag, so a build without
+    /// the flag can get features that only builds with it need.
+    ///
+    /// Hakari assumes that a platform's flags and target features apply to
+    /// everything that Cargo builds. But if you pass in `--target` to Cargo, it
+    /// builds proc macros, build scripts, and their dependencies without
+    /// `RUSTFLAGS`. If you perform such builds, also pass in a platform with
+    /// the same triple that describes those builds. It shouldn't have any
+    /// flags, and if the first platform has a list of target features, this one
+    /// should list the ones that rustc turns on by default.
+    ///
+    /// Even then, hakari doesn't compare a target that has the flags with a host
+    /// that doesn't, so it can miss a dependency that's built differently for
+    /// the two.
+    ///
+    /// In the future, this method may also accept expressions that describe a
+    /// set of platforms, such as `cfg(unix)`, using an
+    /// [SMT solver](https://en.wikipedia.org/wiki/Satisfiability_modulo_theories).
+    ///
+    /// Returns a [`PlatformError`], and leaves the builder unchanged, if one of
+    /// the platforms is a custom platform, or has an invalid flag or target
+    /// feature.
     pub fn set_platforms(
         &mut self,
-        platforms: impl IntoIterator<Item = impl Into<Cow<'static, str>>>,
-    ) -> Result<&mut Self, TargetSpecError> {
+        platforms: impl IntoIterator<Item = Platform>,
+    ) -> Result<&mut Self, PlatformError> {
         let platforms = platforms
             .into_iter()
-            .map(|s| Ok(Arc::new(Platform::new(s.into(), TargetFeatures::Unknown)?)))
+            .map(|platform| {
+                PlatformError::check_platform(&platform)?;
+                Ok(Arc::new(platform))
+            })
             .collect::<Result<Vec<_>, _>>()?;
         self.platforms = PlatformMap::new(platforms);
         Ok(self)
     }
 
-    /// Returns the platforms set through `set_platforms`, or an empty list if no platforms are
-    /// set.
-    pub fn platforms(&self) -> impl ExactSizeIterator<Item = &str> + '_ {
+    /// Returns the configured platforms, in the order in which they were
+    /// provided.
+    pub fn platforms(&self) -> impl ExactSizeIterator<Item = &Platform> + '_ {
         self.platforms
             .configured()
-            .map(|platform| platform.triple_str())
+            .map(|platform| platform.as_ref())
     }
 
     /// Sets the Cargo resolver version.
@@ -449,8 +478,7 @@ impl<'g> HakariBuilder<'g> {
 #[cfg(feature = "cli-support")]
 mod summaries {
     use super::*;
-    use crate::summaries::HakariBuilderSummary;
-    use guppy::platform::TargetFeatures;
+    use crate::summaries::{FromSummaryError, HakariBuilderSummary};
 
     impl<'g> HakariBuilder<'g> {
         /// Constructs a `HakariBuilder` from a `PackageGraph` and a serialized summary.
@@ -462,7 +490,7 @@ mod summaries {
         pub fn from_summary(
             graph: &'g PackageGraph,
             summary: &HakariBuilderSummary,
-        ) -> Result<Self, guppy::Error> {
+        ) -> Result<Self, FromSummaryError> {
             let hakari_package = summary
                 .hakari_package
                 .as_ref()
@@ -471,17 +499,17 @@ mod summaries {
             let platforms = summary
                 .platforms
                 .iter()
-                .map(|triple_str| {
-                    let platform = Platform::new(triple_str.clone(), TargetFeatures::Unknown)
-                        .map_err(|err| {
-                            guppy::Error::TargetSpecError(
-                                "while resolving hakari config or summary".to_owned(),
-                                err,
-                            )
-                        })?;
-                    Ok(platform.into())
+                .map(|platform_summary| {
+                    PlatformError::check_summary(platform_summary)?;
+                    let platform = platform_summary.to_platform().map_err(|err| {
+                        guppy::Error::TargetSpecError(
+                            "resolving hakari config or summary".to_owned(),
+                            err,
+                        )
+                    })?;
+                    Ok(Arc::new(platform))
                 })
-                .collect::<Result<Vec<_>, _>>()?;
+                .collect::<Result<Vec<_>, FromSummaryError>>()?;
             let platforms = PlatformMap::new(platforms);
 
             let registries: BiHashMap<_, ahash::RandomState> = summary
@@ -2122,7 +2150,11 @@ mod tests {
     use camino::Utf8Path;
     use camino_tempfile::Utf8TempDir;
     use fixtures::json::*;
-    use guppy::{MetadataCommand, platform::Cfg};
+    use guppy::{
+        MetadataCommand,
+        errors::CfgErrorKind,
+        platform::{Cfg, TargetFeatures},
+    };
     use std::fs;
 
     #[test]
@@ -2963,6 +2995,293 @@ mod tests {
         )
     }
 
+    // --- Platforms with flags and target features ---
+
+    #[test]
+    fn platform_options_select_dependencies() {
+        // `one` depends on each third-party crate without `p`, and `two`
+        // depends on it with `p`. So hakari adds every crate that's built to
+        // the output:
+        //
+        // * `always` is built on every platform, so it's in the top-level
+        //   section.
+        // * `flag` and `key-value` are only built if the platform has a
+        //   matching flag.
+        // * `avx2` is only built if the `avx2` target feature is on, and
+        //   `not-avx2` is only built if it's off. If the target features are
+        //   unknown, either one could be built, so hakari adds both.
+        //
+        // Each case lists the crates that should be in the platform's section,
+        // so `always` isn't in any of them.
+        let third_party = ["always", "flag", "key-value", "avx2", "not-avx2"].map(|name| {
+            (
+                name,
+                r#"
+                [features]
+                p = []
+                "#,
+            )
+        });
+        let workspace = TempWorkspace::new(
+            &third_party,
+            &[
+                (
+                    "one",
+                    r#"
+                    [dependencies]
+                    always = { path = "../../third-party/always" }
+
+                    [target.'cfg(my_flag)'.dependencies]
+                    flag = { path = "../../third-party/flag" }
+
+                    [target.'cfg(my_key = "value")'.dependencies]
+                    key-value = { path = "../../third-party/key-value" }
+
+                    [target.'cfg(target_feature = "avx2")'.dependencies]
+                    avx2 = { path = "../../third-party/avx2" }
+
+                    [target.'cfg(not(target_feature = "avx2"))'.dependencies]
+                    not-avx2 = { path = "../../third-party/not-avx2" }
+                    "#,
+                ),
+                (
+                    "two",
+                    r#"
+                    [dependencies]
+                    always = { path = "../../third-party/always", features = ["p"] }
+
+                    [target.'cfg(my_flag)'.dependencies]
+                    flag = { path = "../../third-party/flag", features = ["p"] }
+
+                    [target.'cfg(my_key = "value")'.dependencies]
+                    key-value = { path = "../../third-party/key-value", features = ["p"] }
+
+                    [target.'cfg(target_feature = "avx2")'.dependencies]
+                    avx2 = { path = "../../third-party/avx2", features = ["p"] }
+
+                    [target.'cfg(not(target_feature = "avx2"))'.dependencies]
+                    not-avx2 = { path = "../../third-party/not-avx2", features = ["p"] }
+                    "#,
+                ),
+            ],
+        );
+        let graph = workspace.graph();
+
+        let cases: [(TargetFeatures, Option<&str>, &[&str]); 8] = [
+            (TargetFeatures::Unknown, None, &["avx2", "not-avx2"]),
+            (
+                TargetFeatures::Unknown,
+                Some("my_flag"),
+                &["avx2", "flag", "not-avx2"],
+            ),
+            (
+                TargetFeatures::Unknown,
+                Some("my_key=\"value\""),
+                &["avx2", "key-value", "not-avx2"],
+            ),
+            (
+                TargetFeatures::Unknown,
+                Some("my_key=\"other\""),
+                &["avx2", "not-avx2"],
+            ),
+            (
+                TargetFeatures::Unknown,
+                Some("other_flag"),
+                &["avx2", "not-avx2"],
+            ),
+            (TargetFeatures::All, None, &["avx2"]),
+            (TargetFeatures::features(["avx2"]), None, &["avx2"]),
+            (TargetFeatures::features(["sse2"]), None, &["not-avx2"]),
+        ];
+        for (target_features, flag, expected) in cases {
+            let platform = shared_triple_platform(target_features, flag);
+            let mut builder = shared_triple_builder(&graph, &[]);
+            builder
+                .set_platforms([platform.clone()])
+                .expect("platform is valid");
+            let hakari = builder.compute();
+
+            let platform_specific: BTreeSet<_> = hakari
+                .output_map
+                .iter()
+                .filter(|(key, _)| key.platform != OutputPlatform::Always)
+                .flat_map(|(_, packages)| packages.values())
+                .map(|(package, _)| package.name())
+                .collect();
+            assert_eq!(
+                platform_specific,
+                expected.iter().copied().collect(),
+                "for platform {platform:?}",
+            );
+        }
+    }
+
+    #[test]
+    fn second_platform_covers_host_without_flags() {
+        // With `--target`, Cargo builds proc macros without `my_flag`. There,
+        // `mac-one` builds `x` with `p`, and `mac-two` builds it without `p`.
+        //
+        // Hakari only finds this if the platform is also listed without
+        // `my_flag`.
+        let workspace = TempWorkspace::new(
+            &[(
+                "x",
+                r#"
+                [features]
+                p = []
+                "#,
+            )],
+            &[
+                (
+                    "mac-one",
+                    r#"
+                    [lib]
+                    proc-macro = true
+
+                    [dependencies]
+                    x = { path = "../../third-party/x" }
+
+                    [target.'cfg(not(my_flag))'.dependencies]
+                    x = { path = "../../third-party/x", features = ["p"] }
+                    "#,
+                ),
+                (
+                    "mac-two",
+                    r#"
+                    [lib]
+                    proc-macro = true
+
+                    [dependencies]
+                    x = { path = "../../third-party/x" }
+                    "#,
+                ),
+            ],
+        );
+        workspace.assert_output_verifies(&[Some("my_flag")], &[]);
+        workspace.assert_output_verifies(
+            &[Some("my_flag"), None],
+            &[OutputSection {
+                triple: Some(SHARED_TRIPLE),
+                build_platform: BuildPlatform::Host,
+                packages: BTreeMap::from([("x", BTreeSet::from(["p"]))]),
+            }],
+        );
+    }
+
+    #[test]
+    fn debug_assertions_select_dependencies() {
+        // `one` depends on `x` without `p`, and `two` depends on it with `p`.
+        // Both dependencies only apply if debug assertions are off. So hakari
+        // adds `x` with `p` if they're off, and nothing if they're on.
+        let workspace = TempWorkspace::new(
+            &[(
+                "x",
+                r#"
+                [features]
+                p = []
+                "#,
+            )],
+            &[
+                (
+                    "one",
+                    r#"
+                    [target.'cfg(not(debug_assertions))'.dependencies]
+                    x = { path = "../../third-party/x" }
+                    "#,
+                ),
+                (
+                    "two",
+                    r#"
+                    [target.'cfg(not(debug_assertions))'.dependencies]
+                    x = { path = "../../third-party/x", features = ["p"] }
+                    "#,
+                ),
+            ],
+        );
+        let graph = workspace.graph();
+        let x_with_p = OutputSection {
+            triple: Some(SHARED_TRIPLE),
+            build_platform: BuildPlatform::Target,
+            packages: BTreeMap::from([("x", BTreeSet::from(["p"]))]),
+        };
+        for (debug_assertions, expected) in [(true, vec![]), (false, vec![x_with_p])] {
+            let mut platform = shared_triple_platform(TargetFeatures::Unknown, None);
+            platform.set_debug_assertions(debug_assertions);
+            let mut builder = shared_triple_builder(&graph, &[]);
+            builder
+                .set_platforms([platform])
+                .expect("platform is valid");
+            assert_eq!(
+                OutputSection::all(&builder.compute()),
+                expected,
+                "with debug assertions set to {debug_assertions}",
+            );
+        }
+    }
+
+    #[test]
+    fn invalid_platforms_are_rejected() {
+        let mut builder = reverse_dep_builder();
+        let original = Platform::new("aarch64-apple-darwin", TargetFeatures::Unknown)
+            .expect("triple is known");
+        builder
+            .set_platforms([original.clone()])
+            .expect("platform is valid");
+        let valid = Platform::new(SHARED_TRIPLE, TargetFeatures::Unknown).expect("triple is known");
+
+        let mut invalid_flag = valid.clone();
+        #[expect(deprecated)]
+        invalid_flag.add_flags(["unix"]);
+        let error = builder
+            .set_platforms([valid.clone(), invalid_flag])
+            .expect_err("a flag that can't match is rejected");
+        assert_eq!(
+            error,
+            PlatformError::InvalidFlag {
+                triple: SHARED_TRIPLE.to_owned(),
+                flag: "unix".to_owned(),
+                kind: CfgErrorKind::Builtin,
+            },
+        );
+
+        let invalid_feature = Platform::new(SHARED_TRIPLE, TargetFeatures::features(["+sse2"]))
+            .expect("triple is known");
+        let error = builder
+            .set_platforms([valid.clone(), invalid_feature])
+            .expect_err("a target feature that can't match is rejected");
+        assert_eq!(
+            error,
+            PlatformError::InvalidTargetFeature {
+                triple: SHARED_TRIPLE.to_owned(),
+                feature: "+sse2".to_owned(),
+            },
+        );
+
+        let custom = Platform::new_custom_cfg(
+            "my-target",
+            "panic=\"unwind\"\ntarget_arch=\"x86_64\"\ntarget_endian=\"little\"\n\
+             target_os=\"linux\"\ntarget_pointer_width=\"64\"\n",
+            TargetFeatures::Unknown,
+        )
+        .expect("custom platform is valid");
+        let error = builder
+            .set_platforms([valid, custom])
+            .expect_err("a custom platform is rejected");
+        assert_eq!(
+            error,
+            PlatformError::CustomPlatform {
+                triple: "my-target".to_owned(),
+            },
+        );
+
+        let platforms: Vec<_> = builder.platforms().collect();
+        assert_eq!(
+            platforms,
+            [&original],
+            "the builder is unchanged after an error"
+        );
+    }
+
     // --- Top-level lines on configured platforms ---
 
     #[test]
@@ -3242,8 +3561,10 @@ mod tests {
                 .expect("excluded is in the graph");
             let mut builder = shared_triple_builder(&graph, &[None]);
             builder
-                .set_platforms([SHARED_TRIPLE, "x86_64-pc-windows-msvc"])
-                .expect("triples are known")
+                .set_platforms([SHARED_TRIPLE, "x86_64-pc-windows-msvc"].map(|triple| {
+                    Platform::new(triple, TargetFeatures::Unknown).expect("triple is known")
+                }))
+                .expect("platforms are valid")
                 .add_final_excludes([excluded.id()])
                 .expect("excluded is known to the graph");
             for resolver in [CargoResolverVersion::V1, CargoResolverVersion::V1Install] {
@@ -4323,6 +4644,12 @@ mod tests {
         .expect("package manifest written");
     }
 
+    fn shared_triple_platform(target_features: TargetFeatures, flag: Option<&str>) -> Platform {
+        let mut platform = Platform::new(SHARED_TRIPLE, target_features).expect("triple is known");
+        platform.add_cfgs(flag.map(|flag| flag.parse().expect("flag is a valid cfg")));
+        platform
+    }
+
     pub(super) fn shared_triple_builder<'g>(
         graph: &'g PackageGraph,
         flags: &[Option<&'static str>],
@@ -4336,14 +4663,10 @@ mod tests {
         builder.set_dep_format_version(DepFormatVersion::latest());
         let platforms = flags
             .iter()
-            .map(|flag| {
-                let mut platform =
-                    Platform::new(SHARED_TRIPLE, TargetFeatures::Unknown).expect("triple is known");
-                platform.add_cfgs(flag.map(|flag| flag.parse().expect("flag is a valid cfg")));
-                Arc::new(platform)
-            })
-            .collect();
-        builder.platforms = PlatformMap::new(platforms);
+            .map(|&flag| shared_triple_platform(TargetFeatures::Unknown, flag));
+        builder
+            .set_platforms(platforms)
+            .expect("platforms are valid");
         builder
     }
 }

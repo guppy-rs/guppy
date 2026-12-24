@@ -134,7 +134,7 @@ mod tests {
     use crate::test_helpers::reverse_dep_builder;
     use fixtures::json::{JsonFixture, METADATA_HAKARI_REVERSE_DEP_WORKSPACE_HACK};
     use guppy::PackageId;
-    use hakari::CargoTomlError;
+    use hakari::{CargoTomlError, summaries::FromSummaryError};
 
     const CONFIG_PATH: &str = "/workspace/custom/hakari.toml";
 
@@ -164,13 +164,16 @@ mod tests {
             .expect_err("config with unknown hakari-package is rejected");
         let ExpectedError::ConfigResolveFailed {
             config_path,
-            error: guppy_error,
+            error: from_summary_error,
         } = &error
         else {
             panic!("expected ConfigResolveFailed, found {error:?}");
         };
         assert_eq!(config_path, Utf8Path::new(CONFIG_PATH));
-        let guppy::Error::UnknownWorkspaceName(name) = guppy_error.as_ref() else {
+        let FromSummaryError::Guppy { error: guppy_error } = from_summary_error.as_ref() else {
+            panic!("expected Guppy, found {from_summary_error:?}");
+        };
+        let guppy::Error::UnknownWorkspaceName(name) = guppy_error else {
             panic!("expected UnknownWorkspaceName, found {guppy_error:?}");
         };
         assert_eq!(name, "nope");

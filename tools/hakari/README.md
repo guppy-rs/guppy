@@ -49,7 +49,8 @@ Hakari follows a three-step process.
 A `HakariBuilder` provides options to configure how a Hakari computation is done. Options supported
 include:
 * [the location of the `workspace-hack` package](HakariBuilder::new)
-* [platforms to simulate Cargo builds on](HakariBuilder::set_platforms)
+* [platforms to simulate Cargo builds on](HakariBuilder::set_platforms),
+  including their `--cfg` flags and target features
 * [the version of the Cargo resolver to use](HakariBuilder::set_resolver)
 * [packages to be excluded during computation](HakariBuilder::add_traversal_excludes)
 * [packages to be excluded from the final output](HakariBuilder::add_final_excludes)
