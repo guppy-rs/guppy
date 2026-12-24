@@ -8,15 +8,15 @@ publish = false
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
-anyhow = "1.0.104"
-camino = "1.2.6"
-clap = { version = "4.6.7", features = ["derive"] }
-guppy = { path = "../../guppy", features = ["proptest1", "summaries"] }
-guppy-cmdlib = { path = "../../guppy-cmdlib", features = ["proptest1"] }
-fixtures = { path = "../../fixtures" }
-hakari = { path = "../../tools/hakari", features = ["cli-support", "proptest1"] }
-proptest = "1.11.0"
-proptest-ext = { path = "../proptest-ext" }
+anyhow.workspace = true
+camino.workspace = true
+clap.workspace = true
+guppy = { workspace = true, features = ["proptest1", "summaries"] }
+guppy-cmdlib = { workspace = true, features = ["proptest1"] }
+fixtures.workspace = true
+hakari = { workspace = true, features = ["cli-support", "proptest1"] }
+proptest.workspace = true
+proptest-ext.workspace = true
 guppy-workspace-hack.workspace = true
 
 [lints]

@@ -6,13 +6,13 @@ edition = "2018"
 publish = false  # this is a private crate
 
 [dependencies]
-guppy = { path = "../../guppy", features = ["proptest1"] }
-proptest = "1.11.0"
-proptest-ext = { path = "../proptest-ext" }
+guppy = { workspace = true, features = ["proptest1"] }
+proptest.workspace = true
+proptest-ext.workspace = true
 guppy-workspace-hack.workspace = true
 
 [dev-dependencies]
-criterion = "0.8.2"
+criterion.workspace = true
 
 [[bench]]
 name = "package_graph"

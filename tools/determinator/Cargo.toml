@@ -34,23 +34,18 @@ pre-release-replacements = [
 
 [dependencies]
 ahash.workspace = true
-camino = "1.2.6"
-globset = "0.4.20"
-guppy = { version = "0.19.1", path = "../../guppy", features = [
-    "rayon1",
-    "summaries",
-] }
-petgraph = { version = "0.8.3", default-features = false, features = [
-    "graphmap", "std",
-] }
-rayon = "1.12.0"
-serde = { version = "1.0.229", features = ["derive"] }
-toml = "1.1.8"
+camino.workspace = true
+globset.workspace = true
+guppy = { workspace = true, features = ["rayon1", "summaries"] }
+petgraph = { workspace = true, features = ["graphmap", "std"] }
+rayon.workspace = true
+serde.workspace = true
+toml.workspace = true
 guppy-workspace-hack.workspace = true
 
 [dev-dependencies]
-fixtures = { path = "../../fixtures" }
-cfg-if = "1.0.5"
+fixtures.workspace = true
+cfg-if.workspace = true
 
 [lints]
 workspace = true
