@@ -29,33 +29,30 @@ pre-release-replacements = [
 workspace = true
 
 [dependencies]
-camino = "1.2.6"
-cfg-if = "1.0.5"
+camino.workspace = true
+cfg-if.workspace = true
 # Note that unstable-markdown is semver-exempt, so a clap bump may change how
 # help text renders. Check `cargo hakari <command> --help` when updating clap.
-clap = { version = "4.6.7", features = ["derive", "unstable-markdown"] }
-# disable tracing integration since we don't use it
-color-eyre = { version = "0.6.5", default-features = false }
-dialoguer = "0.12.0"
-diffy = { version = "0.5.2", features = ["color"] }
-# duct's default features enable wait_timeout/wait_deadline, which pull in
-# signal-hook via SIGCHLD. cargo-hakari only ever calls run().
-duct = { version = "1.1.2", default-features = false }
-enable-ansi-support = "0.3.1"
-env_logger = "0.11.11"
-guppy = { version = "0.19.1", path = "../../guppy" }
-hakari = { version = "0.18.0", path = "../hakari", features = ["cli-support"] }
+clap = { workspace = true, features = ["unstable-markdown"] }
+color-eyre.workspace = true
+dialoguer.workspace = true
+diffy = { workspace = true, features = ["color"] }
+duct.workspace = true
+enable-ansi-support.workspace = true
+env_logger.workspace = true
+guppy.workspace = true
+hakari = { workspace = true, features = ["cli-support"] }
 iddqd.workspace = true
-indenter = "0.3.4"
-log = "0.4.34"
-owo-colors = { version = "4.4.0", features = ["supports-colors"] }
-supports-color = "3.0.2"
-thiserror = "2.0.21"
+indenter.workspace = true
+log.workspace = true
+owo-colors = { workspace = true, features = ["supports-colors"] }
+supports-color.workspace = true
+thiserror.workspace = true
 guppy-workspace-hack.workspace = true
 
 [dev-dependencies]
-camino-tempfile = "1.4.1"
-fixtures = { path = "../../fixtures" }
+camino-tempfile.workspace = true
+fixtures.workspace = true
 snapbox.workspace = true
 
 # Metadata for cargo-binstall to get the right artifacts.

@@ -20,16 +20,69 @@ members = [
 
 [workspace.dependencies]
 ahash = "0.8.12"
+anyhow = "1.0.104"
+atomicwrites = "0.4.4"
+camino = "1.2.6"
+camino-tempfile = "1.4.1"
+cargo = { version = "0.99.0", features = ["vendored-libgit2"] }
 cargo_metadata = "0.23.1"
 cfg-expr = "0.20.10"
+cfg-if = "1.0.5"
+clap = { version = "4.6.7", features = ["derive"] }
+# disable tracing integration since we don't use it
+color-eyre = { version = "0.6.5", default-features = false }
+criterion = "0.8.2"
 datatest-stable = { version = "0.3.3", features = ["include-dir"] }
+debug-ignore = "1.0.5"
+dialoguer = "0.12.0"
+diffus = "0.10.0"
+diffy = "0.5.2"
+# duct's default features enable wait_timeout/wait_deadline, which pull in
+# signal-hook via SIGCHLD. cargo-hakari only ever calls run().
+duct = { version = "1.1.2", default-features = false }
+either = "1.19.0"
+enable-ansi-support = "0.3.1"
+env_logger = "0.11.11"
+fixedbitset = { version = "0.5.7", default-features = false }
+fixtures = { path = "fixtures" }
+fs_extra = "1.3.0"
+globset = "0.4.20"
+guppy = { version = "0.19.1", path = "guppy" }
+guppy-cmdlib = { path = "guppy-cmdlib" }
+guppy-summaries = { version = "0.8.0", path = "guppy-summaries" }
 guppy-workspace-hack = "0.1.0"
+hakari = { version = "0.18.0", path = "tools/hakari" }
 iddqd = "0.5.0"
 include_dir = "0.7.4"
-miette = "7.6.0"
-snapbox = { version = "1.2.2", features = ["term-svg"] }
-twox-hash = { version = "2.1.5", default-features = false, features = ["xxhash64"] }
+indenter = "0.3.4"
+indexmap = "2.14.2"
+indoc = "2.0.8"
 itertools = "0.15"
+log = "0.4.34"
+miette = "7.6.0"
+owo-colors = "4.4.0"
+pathdiff = "0.2.3"
+petgraph = { version = "0.8.3", default-features = false }
+pretty_assertions = "1.4.1"
+proptest = "1.11.0"
+proptest-derive = "0.9.0"
+proptest-ext = { path = "internal-tools/proptest-ext" }
+rayon = "1.12.0"
+semver = "1.0.28"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+smallvec = "1.16.3"
+snapbox = { version = "1.2.2", features = ["term-svg"] }
+static_assertions = "1.1.0"
+supports-color = "3.0.2"
+tabular = { version = "0.2.0", features = ["ansi-cell"] }
+target-lexicon = { version = "0.13.5", features = ["std"] }
+target-spec = { version = "3.8.0", path = "target-spec" }
+test-case = "3.3.1"
+thiserror = "2.0.21"
+toml = "1.1.8"
+toml_edit = "0.25.17"
+twox-hash = { version = "2.1.5", default-features = false, features = ["xxhash64"] }
 
 [workspace.package]
 # Note: we commit to supporting the last 6 months of Rust releases. This

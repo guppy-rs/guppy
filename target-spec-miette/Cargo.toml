@@ -27,15 +27,13 @@ pre-release-replacements = [
 guppy-workspace-hack.workspace = true
 include_dir = { workspace = true, optional = true }
 miette.workspace = true
-target-spec = { version = "3.8.0", path = "../target-spec" }
+target-spec.workspace = true
 
 [dev-dependencies]
 datatest-stable.workspace = true
 miette = { workspace = true, features = ["fancy"] }
 snapbox.workspace = true
-target-spec = { version = "3.8.0", path = "../target-spec", features = [
-    "custom",
-] }
+target-spec = { workspace = true, features = ["custom"] }
 
 [lints]
 workspace = true

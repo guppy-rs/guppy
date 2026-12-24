@@ -8,18 +8,17 @@ rust-version.workspace = true
 
 [dependencies]
 ahash.workspace = true
-camino = "1.2.6"
-# disable tracing integration since we don't use it
-color-eyre = { version = "0.6.5", default-features = false }
-clap = { version = "4.6.7", features = ["derive"] }
-dialoguer = "0.12.0"
-guppy = { version = "0.19.1", path = "../guppy", features = ["summaries"] }
-guppy-cmdlib = { path = "../guppy-cmdlib" }
+camino.workspace = true
+color-eyre.workspace = true
+clap.workspace = true
+dialoguer.workspace = true
+guppy = { workspace = true, features = ["summaries"] }
+guppy-cmdlib.workspace = true
 itertools.workspace = true
-pathdiff = { version = "0.2.3", features = ["camino"] }
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
-toml_edit = "0.25.17"
+pathdiff = { workspace = true, features = ["camino"] }
+serde.workspace = true
+serde_json.workspace = true
+toml_edit.workspace = true
 guppy-workspace-hack.workspace = true
 
 [lints]

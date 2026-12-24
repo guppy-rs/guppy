@@ -39,30 +39,30 @@ maintenance = { status = "actively-developed" }
 [dependencies]
 ahash.workspace = true
 guppy-workspace-hack.workspace = true
-camino = "1.2.6"
+camino.workspace = true
 cargo_metadata.workspace = true
-cfg-if = "1.0.5"
-debug-ignore = "1.0.5"
-guppy-summaries = { version = "0.8.0", path = "../guppy-summaries", optional = true }
-fixedbitset = { version = "0.5.7", default-features = false }
-indexmap = "2.14.2"
+cfg-if.workspace = true
+debug-ignore.workspace = true
+guppy-summaries = { workspace = true, optional = true }
+fixedbitset.workspace = true
+indexmap.workspace = true
 itertools.workspace = true
-pathdiff = { version = "0.2.3", features = ["camino"] }
-petgraph = { version = "0.8.3", default-features = false }
-proptest = { version = "1.11.0", optional = true }
-proptest-derive = { version = "0.9.0", optional = true }
-rayon = { version = "1.12.0", optional = true }
-semver = "1.0.28"
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
-smallvec = "1.16.3"
-static_assertions = "1.1.0"
-target-spec = { version = "3.8.0", path = "../target-spec" }
-toml = { version = "1.1.8", optional = true, features = ["preserve_order"] }
+pathdiff = { workspace = true, features = ["camino"] }
+petgraph.workspace = true
+proptest = { workspace = true, optional = true }
+proptest-derive = { workspace = true, optional = true }
+rayon = { workspace = true, optional = true }
+semver.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+smallvec.workspace = true
+static_assertions.workspace = true
+target-spec.workspace = true
+toml = { workspace = true, optional = true, features = ["preserve_order"] }
 
 [dev-dependencies]
-fixtures = { path = "../fixtures" }
-pretty_assertions = "1.4.1"
+fixtures.workspace = true
+pretty_assertions.workspace = true
 
 [features]
 custom-cfg-platforms = ["target-spec/custom-cfg"]

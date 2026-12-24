@@ -7,10 +7,10 @@ edition = "2024"
 
 [dependencies]
 ahash.workspace = true
-camino = "1.2.5"
-guppy = { path = "../guppy" }
-pathdiff = "0.2.3"
-pretty_assertions = "1.4.1"
+camino.workspace = true
+guppy.workspace = true
+pathdiff.workspace = true
+pretty_assertions.workspace = true
 guppy-workspace-hack.workspace = true
 
 [lints]

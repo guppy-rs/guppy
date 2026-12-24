@@ -8,7 +8,7 @@ publish = false  # this is a private crate
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
-proptest = "1.11.0"
+proptest.workspace = true
 twox-hash.workspace = true
 guppy-workspace-hack.workspace = true
 
