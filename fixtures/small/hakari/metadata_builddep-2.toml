@@ -7,7 +7,20 @@
 # output-single-feature = true
 # dep-format-version = '1'
 # workspace-hack-line-style = 'full'
-# platforms = ['mipsel-mti-none-elf', 'thumbv7a-nuttx-eabihf', 'riscv64imac-unknown-none-elf']
+#
+# [[platforms]]
+# triple = 'mipsel-mti-none-elf'
+# target-features = ['aes', 'bmi1', 'sse']
+# flags = ['abc', 'test_flag']
+#
+# [[platforms]]
+# triple = 'thumbv7a-nuttx-eabihf'
+# target-features = ['bmi2', 'rdrand', 'sse']
+# flags = ['abc', 'test_flag']
+#
+# [[platforms]]
+# triple = 'riscv64imac-unknown-none-elf'
+# target-features = []
 # [[traversal-excludes.ids]]
 # name = 'devdep'
 # version = '0.1.0'

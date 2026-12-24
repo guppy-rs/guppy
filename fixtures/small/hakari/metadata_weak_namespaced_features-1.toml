@@ -7,7 +7,16 @@
 # output-single-feature = false
 # dep-format-version = '2'
 # workspace-hack-line-style = 'full'
-# platforms = ['armv7-wrs-vxworks-eabihf']
+#
+# [[platforms]]
+# triple = 'armv7-wrs-vxworks-eabihf'
+# target-features = 'all'
+# flags = ['test_flag']
+#
+# [[platforms]]
+# triple = 'armv7-wrs-vxworks-eabihf'
+# target-features = ['fma', 'ssse3', 'xsavec']
+# flags = ['tokio_unstable']
 # [[traversal-excludes.ids]]
 # name = 'namespaced-weak'
 # version = '0.1.0'

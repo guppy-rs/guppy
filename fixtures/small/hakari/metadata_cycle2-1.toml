@@ -7,7 +7,11 @@
 # output-single-feature = false
 # dep-format-version = '2'
 # workspace-hack-line-style = 'workspace-dotted'
-# platforms = ['armv7-oe-linux-gnueabihf']
+#
+# [[platforms]]
+# triple = 'armv7-oe-linux-gnueabihf'
+# target-features = 'unknown'
+# flags = ['bar']
 # [[traversal-excludes.ids]]
 # name = 'lower-b'
 # version = '0.1.0'

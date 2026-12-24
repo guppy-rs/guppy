@@ -7,7 +7,15 @@
 # output-single-feature = true
 # dep-format-version = '2'
 # workspace-hack-line-style = 'workspace-dotted'
-# platforms = ['armv6-unknown-netbsd-eabihf']
+#
+# [[platforms]]
+# triple = 'armv6-unknown-netbsd-eabihf'
+# target-features = 'unknown'
+# flags = ['abc']
+#
+# [[platforms]]
+# triple = 'armv6-unknown-netbsd-eabihf'
+# target-features = ['avx', 'avx2', 'rdrand', 'sse2', 'xsaveopt', 'xsaves']
 # [[traversal-excludes.ids]]
 # name = 'slab'
 # version = '0.4.9'

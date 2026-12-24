@@ -7,7 +7,26 @@
 # output-single-feature = true
 # dep-format-version = '2'
 # workspace-hack-line-style = 'workspace-dotted'
-# platforms = ['powerpc64le-unknown-linux-musl', 'riscv32imc-esp-espidf']
+#
+# [[platforms]]
+# triple = 'powerpc64le-unknown-linux-musl'
+# target-features = 'unknown'
+# flags = ['test_flag']
+#
+# [[platforms]]
+# triple = 'riscv32imc-esp-espidf'
+# target-features = ['xsaves']
+# flags = ['foo']
+#
+# [[platforms]]
+# triple = 'powerpc64le-unknown-linux-musl'
+# target-features = 'unknown'
+# flags = ['getrandom_backend="custom"']
+#
+# [[platforms]]
+# triple = 'riscv32imc-esp-espidf'
+# target-features = []
+# flags = ['tracing_unstable']
 # [[traversal-excludes.ids]]
 # name = 'dtoa'
 # version = '0.4.4'

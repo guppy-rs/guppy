@@ -8,11 +8,12 @@ use crate::{
 use guppy::{
     PackageId,
     graph::{PackageGraph, cargo::CargoResolverVersion},
-    platform::{Platform, TargetFeatures},
+    platform::{Cfg, Platform, TargetFeatures},
 };
 use proptest::{
     collection::{hash_set, vec},
     prelude::*,
+    sample::{Index, subsequence},
 };
 
 /// ## Helpers for property testing
@@ -35,6 +36,16 @@ impl<'g> HakariBuilder<'g> {
         graph: &'g PackageGraph,
         hakari_id_strategy: impl Strategy<Value = Option<&'g PackageId>> + 'g,
     ) -> impl Strategy<Value = HakariBuilder<'g>> + 'g {
+        // The first two are checked by packages in our fixtures. The third is a
+        // `key="value"` cfg, so that we generate that form too.
+        let cfgs = [
+            "tokio_unstable",
+            "tracing_unstable",
+            "getrandom_backend=\"custom\"",
+        ]
+        .map(|cfg| cfg.parse::<Cfg>().expect("cfg is valid"));
+        let cfgs = subsequence(cfgs.to_vec(), 0..=2);
+
         (
             hakari_id_strategy,
             vec(Platform::strategy(any::<TargetFeatures>()), 0..4),
@@ -45,11 +56,15 @@ impl<'g> HakariBuilder<'g> {
             any::<bool>(),
             any::<DepFormatVersion>(),
             any::<WorkspaceHackLineStyle>(),
+            // Add new strategies at the end. That way, the earlier ones still
+            // generate the same values, and the diff of the regenerated
+            // fixtures only shows what's new.
+            vec((any::<Index>(), any::<TargetFeatures>(), cfgs), 0..=2),
         )
             .prop_map(
                 move |(
                     hakari_id,
-                    platforms,
+                    mut platforms,
                     version,
                     traversal_excludes,
                     final_excludes,
@@ -57,12 +72,21 @@ impl<'g> HakariBuilder<'g> {
                     output_single_feature,
                     dep_format_version,
                     line_style,
+                    same_triple,
                 )| {
+                    // Give some platforms the same triple as an earlier one, so
+                    // that they share a section of the output.
+                    if !platforms.is_empty() {
+                        for (index, target_features, cfgs) in same_triple {
+                            let triple = index.get(&platforms).triple().clone();
+                            let mut platform = Platform::from_triple(triple, target_features);
+                            platform.add_cfgs(cfgs);
+                            platforms.push(platform);
+                        }
+                    }
+
                     let mut builder = HakariBuilder::new(graph, hakari_id)
                         .expect("HakariBuilder::new returned an error");
-                    let platforms = platforms.into_iter().map(|platform| {
-                        Platform::from_triple(platform.triple().clone(), TargetFeatures::Unknown)
-                    });
                     builder
                         .set_platforms(platforms)
                         .expect("all platforms are valid")
@@ -91,13 +115,13 @@ mod test {
     use fixtures::json::JsonFixture;
     use guppy::{
         graph::{DependencyDirection, PackageMetadata},
-        platform::{Cfg, CfgKeyValue, CfgName},
+        platform::{CfgKeyValue, CfgName},
     };
     use indexmap::IndexSet;
     use proptest::{
         collection::{btree_map, btree_set},
         option,
-        sample::{Index, select},
+        sample::select,
     };
     use serde::Deserialize;
     use std::collections::HashSet;
@@ -119,6 +143,14 @@ mod test {
                 });
                 let summary2 = builder2.to_summary();
                 assert_eq!(summary, summary2, "summary roundtripped correctly");
+
+                let toml = summary.to_string().unwrap_or_else(|err| {
+                    panic!("for fixture {name}, summary -> TOML conversion failed: {err}");
+                });
+                let summary3: HakariBuilderSummary = toml::from_str(&toml).unwrap_or_else(|err| {
+                    panic!("for fixture {name}, TOML -> summary conversion failed: {err}\n{toml}");
+                });
+                assert_eq!(summary, summary3, "summary roundtripped through:\n{toml}");
             });
         }
     }

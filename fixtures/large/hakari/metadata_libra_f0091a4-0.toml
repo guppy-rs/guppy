@@ -7,7 +7,20 @@
 # output-single-feature = true
 # dep-format-version = '4'
 # workspace-hack-line-style = 'full'
-# platforms = ['armv5te-unknown-linux-uclibceabi']
+#
+# [[platforms]]
+# triple = 'armv5te-unknown-linux-uclibceabi'
+# target-features = 'unknown'
+# flags = ['flag_test', 'foo']
+#
+# [[platforms]]
+# triple = 'armv5te-unknown-linux-uclibceabi'
+# target-features = ['avx', 'sse2', 'sse3', 'xsaveopt']
+# flags = ['getrandom_backend="custom"', 'tokio_unstable']
+#
+# [[platforms]]
+# triple = 'armv5te-unknown-linux-uclibceabi'
+# target-features = ['bmi2', 'sse4.1', 'sse4.2', 'ssse3']
 # [[traversal-excludes.ids]]
 # name = 'arc-swap'
 # version = '0.4.4'

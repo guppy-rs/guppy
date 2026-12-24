@@ -7,7 +7,10 @@
 # output-single-feature = true
 # dep-format-version = '3'
 # workspace-hack-line-style = 'version-only'
-# platforms = ['aarch64_be-unknown-none-softfloat']
+#
+# [[platforms]]
+# triple = 'aarch64_be-unknown-none-softfloat'
+# target-features = 'all'
 # [[traversal-excludes.ids]]
 # name = 'testcycles-base'
 # version = '0.1.0'

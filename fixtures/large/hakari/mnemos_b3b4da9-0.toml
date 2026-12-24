@@ -7,7 +7,31 @@
 # output-single-feature = true
 # dep-format-version = '4'
 # workspace-hack-line-style = 'full'
-# platforms = ['aarch64-unknown-freebsd', 'm68k-unknown-none-elf', 'arm64_32-apple-watchos']
+#
+# [[platforms]]
+# triple = 'aarch64-unknown-freebsd'
+# target-features = 'unknown'
+# flags = ['bar', 'test_flag']
+#
+# [[platforms]]
+# triple = 'm68k-unknown-none-elf'
+# target-features = ['sha', 'sse3', 'sse4.2', 'xsaves']
+# flags = ['abc']
+#
+# [[platforms]]
+# triple = 'arm64_32-apple-watchos'
+# target-features = 'all'
+# flags = ['cargo_web', 'flag_test']
+#
+# [[platforms]]
+# triple = 'arm64_32-apple-watchos'
+# target-features = 'unknown'
+# flags = ['tokio_unstable', 'tracing_unstable']
+#
+# [[platforms]]
+# triple = 'm68k-unknown-none-elf'
+# target-features = 'unknown'
+# flags = ['getrandom_backend="custom"', 'tracing_unstable']
 # [[traversal-excludes.ids]]
 # name = 'trust-dns-proto'
 # version = '0.22.0'
@@ -1149,6 +1173,7 @@ openssl-sys = { version = "0.9", default-features = false, features = ["vendored
 parking = { version = "2", default-features = false }
 polling = { version = "2" }
 rustix-d736d0ac4424f0f1 = { package = "rustix", version = "0.37", features = ["fs", "termios"] }
+valuable = { version = "0.1", default-features = false, features = ["std"] }
 waker-fn = { version = "1", default-features = false }
 
 [target.m68k-unknown-none-elf.build-dependencies]
@@ -1182,6 +1207,7 @@ rustix-d736d0ac4424f0f1 = { package = "rustix", version = "0.37", features = ["f
 rustls-pemfile = { version = "1", default-features = false }
 tokio-rustls = { version = "0.24" }
 trust-dns-resolver = { version = "0.22" }
+valuable = { version = "0.1", default-features = false, features = ["std"] }
 webpki-roots-2ffb4c3fe830441c = { package = "webpki-roots", version = "0.25", default-features = false }
 
 [target.arm64_32-apple-watchos.dependencies]
@@ -1210,6 +1236,7 @@ rustix-d736d0ac4424f0f1 = { package = "rustix", version = "0.37", features = ["f
 signal-hook = { version = "0.3" }
 signal-hook-registry = { version = "1", default-features = false }
 static_assertions = { version = "1", default-features = false }
+valuable = { version = "0.1", default-features = false, features = ["std"] }
 waker-fn = { version = "1", default-features = false }
 
 [target.arm64_32-apple-watchos.build-dependencies]
@@ -1356,6 +1383,7 @@ spki = { version = "0.7", default-features = false, features = ["pem", "std"] }
 tokio-rustls = { version = "0.24" }
 trust-dns-resolver = { version = "0.22" }
 unicode-bom = { version = "2", default-features = false }
+valuable = { version = "0.1", default-features = false, features = ["std"] }
 webpki-roots-2ffb4c3fe830441c = { package = "webpki-roots", version = "0.25", default-features = false }
 xattr = { version = "1" }
 

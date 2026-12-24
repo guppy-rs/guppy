@@ -8,7 +8,19 @@
 # output-single-feature = true
 # dep-format-version = '3'
 # workspace-hack-line-style = 'full'
-# platforms = ['i686-linux-android', 'powerpc-unknown-openbsd', 'mipsel-mti-none-elf']
+#
+# [[platforms]]
+# triple = 'i686-linux-android'
+# target-features = 'unknown'
+#
+# [[platforms]]
+# triple = 'powerpc-unknown-openbsd'
+# target-features = 'all'
+# flags = ['cargo_web', 'foo']
+#
+# [[platforms]]
+# triple = 'mipsel-mti-none-elf'
+# target-features = ['aes', 'fma', 'sha', 'sse2', 'sse4.1', 'xsavec']
 #
 # [traversal-excludes]
 # [[final-excludes.ids]]

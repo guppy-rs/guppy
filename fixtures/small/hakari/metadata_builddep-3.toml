@@ -7,7 +7,24 @@
 # output-single-feature = true
 # dep-format-version = '2'
 # workspace-hack-line-style = 'workspace-dotted'
-# platforms = ['loongarch64-unknown-linux-ohos', 'thumbv7a-nuttx-eabi']
+#
+# [[platforms]]
+# triple = 'loongarch64-unknown-linux-ohos'
+# target-features = 'unknown'
+# flags = ['abc', 'flag_test']
+#
+# [[platforms]]
+# triple = 'thumbv7a-nuttx-eabi'
+# target-features = 'unknown'
+#
+# [[platforms]]
+# triple = 'thumbv7a-nuttx-eabi'
+# target-features = 'unknown'
+#
+# [[platforms]]
+# triple = 'thumbv7a-nuttx-eabi'
+# target-features = ['rdrand', 'sse', 'ssse3']
+# flags = ['tracing_unstable']
 # [[traversal-excludes.ids]]
 # name = 'hostuser'
 # version = '0.1.0'

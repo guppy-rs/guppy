@@ -7,7 +7,24 @@
 # output-single-feature = true
 # dep-format-version = '4'
 # workspace-hack-line-style = 'full'
-# platforms = ['powerpc-unknown-linux-gnuspe', 'riscv64gc-unknown-linux-gnu', 'i386-apple-ios']
+#
+# [[platforms]]
+# triple = 'powerpc-unknown-linux-gnuspe'
+# target-features = ['avx2', 'bmi2', 'rdrand', 'sse2', 'xsave', 'xsavec']
+# flags = ['flag_test', 'foo']
+#
+# [[platforms]]
+# triple = 'riscv64gc-unknown-linux-gnu'
+# target-features = []
+#
+# [[platforms]]
+# triple = 'i386-apple-ios'
+# target-features = ['aes', 'avx2', 'bmi1', 'bmi2', 'sse', 'ssse3']
+# flags = ['flag_test']
+#
+# [[platforms]]
+# triple = 'riscv64gc-unknown-linux-gnu'
+# target-features = ['avx', 'bmi2', 'sse2', 'sse4.2', 'ssse3', 'xsavec']
 # [[traversal-excludes.ids]]
 # name = 'base64'
 # version = '0.21.7'

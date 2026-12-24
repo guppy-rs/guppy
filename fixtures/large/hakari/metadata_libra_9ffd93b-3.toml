@@ -7,7 +7,20 @@
 # output-single-feature = true
 # dep-format-version = '1'
 # workspace-hack-line-style = 'version-only'
-# platforms = ['mipsel-unknown-netbsd', 'aarch64-unknown-trusty', 'riscv32ima-unknown-none-elf']
+#
+# [[platforms]]
+# triple = 'mipsel-unknown-netbsd'
+# target-features = 'all'
+# flags = ['bar', 'foo']
+#
+# [[platforms]]
+# triple = 'aarch64-unknown-trusty'
+# target-features = 'unknown'
+# flags = ['cargo_web']
+#
+# [[platforms]]
+# triple = 'riscv32ima-unknown-none-elf'
+# target-features = ['sse2', 'sse4.2', 'xsavec']
 # [[traversal-excludes.ids]]
 # name = 'libra-crypto-derive'
 # version = '0.1.0'

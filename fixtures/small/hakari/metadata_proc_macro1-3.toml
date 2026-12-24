@@ -7,7 +7,26 @@
 # output-single-feature = false
 # dep-format-version = '2'
 # workspace-hack-line-style = 'full'
-# platforms = ['armv7a-nuttx-eabihf', 'aarch64-unknown-helenos']
+#
+# [[platforms]]
+# triple = 'armv7a-nuttx-eabihf'
+# target-features = []
+# flags = ['flag_test', 'foo']
+#
+# [[platforms]]
+# triple = 'aarch64-unknown-helenos'
+# target-features = []
+# flags = ['cargo_web']
+#
+# [[platforms]]
+# triple = 'armv7a-nuttx-eabihf'
+# target-features = ['avx', 'xsavec', 'xsaves']
+# flags = ['getrandom_backend="custom"']
+#
+# [[platforms]]
+# triple = 'aarch64-unknown-helenos'
+# target-features = 'all'
+# flags = ['getrandom_backend="custom"']
 #
 # [traversal-excludes]
 # [[final-excludes.ids]]

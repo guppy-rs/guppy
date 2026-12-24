@@ -7,7 +7,21 @@
 # output-single-feature = false
 # dep-format-version = '4'
 # workspace-hack-line-style = 'version-only'
-# platforms = ['wasm32-wasip3', 'armv7-unknown-linux-ohos']
+#
+# [[platforms]]
+# triple = 'wasm32-wasip3'
+# target-features = 'all'
+# flags = ['abc', 'flag_test']
+#
+# [[platforms]]
+# triple = 'armv7-unknown-linux-ohos'
+# target-features = 'all'
+# flags = ['abc']
+#
+# [[platforms]]
+# triple = 'wasm32-wasip3'
+# target-features = 'unknown'
+# flags = ['getrandom_backend="custom"', 'tokio_unstable']
 #
 # [traversal-excludes]
 # [[final-excludes.ids]]

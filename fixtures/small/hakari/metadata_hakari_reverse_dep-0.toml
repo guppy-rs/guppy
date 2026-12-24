@@ -8,7 +8,21 @@
 # output-single-feature = false
 # dep-format-version = '4'
 # workspace-hack-line-style = 'full'
-# platforms = ['aarch64-unknown-uefi', 'x86_64-apple-ios-macabi', 'i686-unknown-haiku']
+#
+# [[platforms]]
+# triple = 'aarch64-unknown-uefi'
+# target-features = ['sse3', 'xsave', 'xsaves']
+# flags = ['foo', 'test_flag']
+#
+# [[platforms]]
+# triple = 'x86_64-apple-ios-macabi'
+# target-features = 'unknown'
+# flags = ['flag_test', 'foo']
+#
+# [[platforms]]
+# triple = 'i686-unknown-haiku'
+# target-features = ['sse4.2']
+# flags = ['bar', 'flag_test']
 # [[traversal-excludes.ids]]
 # name = 'hrd-cfg-on-hack'
 # version = '0.1.0'

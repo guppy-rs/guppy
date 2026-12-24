@@ -7,7 +7,25 @@
 # output-single-feature = false
 # dep-format-version = '4'
 # workspace-hack-line-style = 'full'
-# platforms = ['riscv32imafc-unknown-none-elf', 'aarch64_be-unknown-linux-gnu', 'i686-unknown-uefi']
+#
+# [[platforms]]
+# triple = 'riscv32imafc-unknown-none-elf'
+# target-features = 'unknown'
+# flags = ['test_flag']
+#
+# [[platforms]]
+# triple = 'aarch64_be-unknown-linux-gnu'
+# target-features = 'all'
+#
+# [[platforms]]
+# triple = 'i686-unknown-uefi'
+# target-features = 'unknown'
+# flags = ['test_flag']
+#
+# [[platforms]]
+# triple = 'aarch64_be-unknown-linux-gnu'
+# target-features = ['aes', 'bmi1', 'ssse3', 'xsaveopt']
+# flags = ['tracing_unstable']
 # [[traversal-excludes.ids]]
 # name = 'testcrate'
 # version = '0.1.0'

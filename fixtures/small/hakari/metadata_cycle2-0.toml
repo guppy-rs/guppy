@@ -7,7 +7,15 @@
 # output-single-feature = false
 # dep-format-version = '1'
 # workspace-hack-line-style = 'version-only'
-# platforms = ['mipsel-mti-none-elf']
+#
+# [[platforms]]
+# triple = 'mipsel-mti-none-elf'
+# target-features = 'all'
+#
+# [[platforms]]
+# triple = 'mipsel-mti-none-elf'
+# target-features = 'unknown'
+# flags = ['getrandom_backend="custom"', 'tokio_unstable']
 # [[traversal-excludes.ids]]
 # name = 'lower-b'
 # version = '0.1.0'

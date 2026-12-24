@@ -7,7 +7,21 @@
 # output-single-feature = true
 # dep-format-version = '2'
 # workspace-hack-line-style = 'full'
-# platforms = ['aarch64_be-unknown-linux-gnu_ilp32', 'armv7a-none-eabihf', 'armv7k-apple-watchos']
+#
+# [[platforms]]
+# triple = 'aarch64_be-unknown-linux-gnu_ilp32'
+# target-features = ['fma', 'sse2', 'sse3', 'xsaveopt']
+# flags = ['abc']
+#
+# [[platforms]]
+# triple = 'armv7a-none-eabihf'
+# target-features = ['sse']
+# flags = ['bar', 'test_flag']
+#
+# [[platforms]]
+# triple = 'armv7k-apple-watchos'
+# target-features = ['bmi1', 'rdrand', 'sse4.1', 'xsave', 'xsaveopt']
+# flags = ['test_flag']
 # [[traversal-excludes.ids]]
 # name = 'benchmark'
 # version = '0.1.0'

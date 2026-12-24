@@ -7,7 +7,20 @@
 # output-single-feature = true
 # dep-format-version = '1'
 # workspace-hack-line-style = 'version-only'
-# platforms = ['riscv32gc-unknown-linux-gnu', 'aarch64-unknown-trusty', 'riscv32gc-unknown-linux-gnu']
+#
+# [[platforms]]
+# triple = 'riscv32gc-unknown-linux-gnu'
+# target-features = ['avx', 'bmi2', 'sse4.1', 'sse4.2']
+#
+# [[platforms]]
+# triple = 'aarch64-unknown-trusty'
+# target-features = ['avx', 'avx2', 'sse4.1']
+# flags = ['abc']
+#
+# [[platforms]]
+# triple = 'riscv32gc-unknown-linux-gnu'
+# target-features = 'unknown'
+# flags = ['test_flag']
 # [[traversal-excludes.ids]]
 # name = 'fixture-manager'
 # version = '0.1.0'

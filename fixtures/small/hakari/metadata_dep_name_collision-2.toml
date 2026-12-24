@@ -7,7 +7,15 @@
 # output-single-feature = true
 # dep-format-version = '1'
 # workspace-hack-line-style = 'workspace-dotted'
-# platforms = ['armv7-rtems-eabihf', 'i686-pc-windows-gnullvm']
+#
+# [[platforms]]
+# triple = 'armv7-rtems-eabihf'
+# target-features = 'all'
+# flags = ['abc', 'foo']
+#
+# [[platforms]]
+# triple = 'i686-pc-windows-gnullvm'
+# target-features = 'unknown'
 # [[traversal-excludes.ids]]
 # name = 'adler2'
 # version = '2.0.1'

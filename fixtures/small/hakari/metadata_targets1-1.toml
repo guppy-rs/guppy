@@ -7,7 +7,20 @@
 # output-single-feature = true
 # dep-format-version = '1'
 # workspace-hack-line-style = 'workspace-dotted'
-# platforms = ['riscv32gc-unknown-linux-musl', 'wasm32-unknown-emscripten', 'i686-unknown-hurd-gnu']
+#
+# [[platforms]]
+# triple = 'riscv32gc-unknown-linux-musl'
+# target-features = ['bmi1', 'bmi2', 'sse', 'sse4.1', 'xsaves']
+#
+# [[platforms]]
+# triple = 'wasm32-unknown-emscripten'
+# target-features = ['bmi1', 'sha', 'sse', 'sse2', 'sse4.1', 'ssse3']
+# flags = ['flag_test']
+#
+# [[platforms]]
+# triple = 'i686-unknown-hurd-gnu'
+# target-features = 'all'
+# flags = ['cargo_web', 'test_flag']
 # [[traversal-excludes.ids]]
 # name = 'bytes'
 # version = '0.5.3'

@@ -7,7 +7,11 @@
 # output-single-feature = false
 # dep-format-version = '4'
 # workspace-hack-line-style = 'version-only'
-# platforms = ['thumbv7a-pc-windows-msvc']
+#
+# [[platforms]]
+# triple = 'thumbv7a-pc-windows-msvc'
+# target-features = 'unknown'
+# flags = ['cargo_web']
 # [[traversal-excludes.ids]]
 # name = 'build-user'
 # version = '0.1.0'

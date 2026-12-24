@@ -7,7 +7,16 @@
 # output-single-feature = true
 # dep-format-version = '2'
 # workspace-hack-line-style = 'workspace-dotted'
-# platforms = ['riscv32imafc-esp-espidf', 'riscv32imac-unknown-none-elf']
+#
+# [[platforms]]
+# triple = 'riscv32imafc-esp-espidf'
+# target-features = ['avx2', 'sse4.1', 'xsave', 'xsavec']
+# flags = ['bar', 'foo']
+#
+# [[platforms]]
+# triple = 'riscv32imac-unknown-none-elf'
+# target-features = 'all'
+# flags = ['bar']
 # [[traversal-excludes.ids]]
 # name = 'bytes'
 # version = '0.5.3'

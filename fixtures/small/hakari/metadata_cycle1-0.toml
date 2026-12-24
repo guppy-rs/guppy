@@ -7,7 +7,20 @@
 # output-single-feature = true
 # dep-format-version = '3'
 # workspace-hack-line-style = 'version-only'
-# platforms = ['x86_64-unknown-fuchsia']
+#
+# [[platforms]]
+# triple = 'x86_64-unknown-fuchsia'
+# target-features = 'all'
+# flags = ['bar']
+#
+# [[platforms]]
+# triple = 'x86_64-unknown-fuchsia'
+# target-features = 'all'
+#
+# [[platforms]]
+# triple = 'x86_64-unknown-fuchsia'
+# target-features = ['rdrand', 'sse3', 'ssse3', 'xsaveopt', 'xsaves']
+# flags = ['getrandom_backend="custom"', 'tracing_unstable']
 # [[traversal-excludes.ids]]
 # name = 'testcycles-base'
 # version = '0.1.0'

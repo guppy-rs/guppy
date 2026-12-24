@@ -7,7 +7,25 @@
 # output-single-feature = true
 # dep-format-version = '1'
 # workspace-hack-line-style = 'version-only'
-# platforms = ['thumbv7a-uwp-windows-msvc', 'aarch64-unknown-illumos']
+#
+# [[platforms]]
+# triple = 'thumbv7a-uwp-windows-msvc'
+# target-features = ['fma']
+# flags = ['test_flag']
+#
+# [[platforms]]
+# triple = 'aarch64-unknown-illumos'
+# target-features = 'unknown'
+#
+# [[platforms]]
+# triple = 'aarch64-unknown-illumos'
+# target-features = 'unknown'
+# flags = ['getrandom_backend="custom"']
+#
+# [[platforms]]
+# triple = 'thumbv7a-uwp-windows-msvc'
+# target-features = ['avx', 'bmi2', 'sse4.1', 'ssse3']
+# flags = ['getrandom_backend="custom"', 'tracing_unstable']
 # [[traversal-excludes.ids]]
 # name = 'diffus'
 # version = '0.9.1'

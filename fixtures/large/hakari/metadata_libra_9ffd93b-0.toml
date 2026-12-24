@@ -7,7 +7,20 @@
 # output-single-feature = true
 # dep-format-version = '4'
 # workspace-hack-line-style = 'workspace-dotted'
-# platforms = ['thumbv7m-nuttx-eabi', 'riscv32emc-unknown-none-elf', 'powerpc64-unknown-freebsd']
+#
+# [[platforms]]
+# triple = 'thumbv7m-nuttx-eabi'
+# target-features = ['fma', 'rdrand', 'sha', 'xsaveopt']
+# flags = ['flag_test']
+#
+# [[platforms]]
+# triple = 'riscv32emc-unknown-none-elf'
+# target-features = 'unknown'
+#
+# [[platforms]]
+# triple = 'powerpc64-unknown-freebsd'
+# target-features = 'all'
+# flags = ['test_flag']
 #
 # [traversal-excludes]
 # [[final-excludes.ids]]

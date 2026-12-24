@@ -7,7 +7,14 @@
 # output-single-feature = false
 # dep-format-version = '1'
 # workspace-hack-line-style = 'full'
-# platforms = ['armv7s-apple-ios']
+#
+# [[platforms]]
+# triple = 'armv7s-apple-ios'
+# target-features = 'unknown'
+#
+# [[platforms]]
+# triple = 'armv7s-apple-ios'
+# target-features = []
 # [[traversal-excludes.ids]]
 # name = 'testcycles-base'
 # version = '0.1.0'

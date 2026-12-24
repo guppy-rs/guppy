@@ -7,7 +7,16 @@
 # output-single-feature = false
 # dep-format-version = '4'
 # workspace-hack-line-style = 'workspace-dotted'
-# platforms = ['loongarch64-unknown-none-softfloat']
+#
+# [[platforms]]
+# triple = 'loongarch64-unknown-none-softfloat'
+# target-features = 'unknown'
+# flags = ['foo']
+#
+# [[platforms]]
+# triple = 'loongarch64-unknown-none-softfloat'
+# target-features = 'all'
+# flags = ['getrandom_backend="custom"']
 # [[traversal-excludes.ids]]
 # name = 'rand_hc'
 # version = '0.1.0'

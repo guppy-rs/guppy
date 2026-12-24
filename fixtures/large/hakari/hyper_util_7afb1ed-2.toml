@@ -7,7 +7,19 @@
 # output-single-feature = true
 # dep-format-version = '3'
 # workspace-hack-line-style = 'version-only'
-# platforms = ['aarch64-unknown-linux-ohos']
+#
+# [[platforms]]
+# triple = 'aarch64-unknown-linux-ohos'
+# target-features = ['sse4.2']
+#
+# [[platforms]]
+# triple = 'aarch64-unknown-linux-ohos'
+# target-features = 'all'
+# flags = ['tokio_unstable', 'tracing_unstable']
+#
+# [[platforms]]
+# triple = 'aarch64-unknown-linux-ohos'
+# target-features = 'unknown'
 # [[traversal-excludes.ids]]
 # name = 'http-body-util'
 # version = '0.1.2'

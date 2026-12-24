@@ -7,7 +7,29 @@
 # output-single-feature = false
 # dep-format-version = '4'
 # workspace-hack-line-style = 'workspace-dotted'
-# platforms = ['aarch64-unknown-openbsd', 'i686-unknown-netbsd', 'thumbv7neon-linux-androideabi']
+#
+# [[platforms]]
+# triple = 'aarch64-unknown-openbsd'
+# target-features = 'unknown'
+#
+# [[platforms]]
+# triple = 'i686-unknown-netbsd'
+# target-features = 'all'
+#
+# [[platforms]]
+# triple = 'thumbv7neon-linux-androideabi'
+# target-features = 'all'
+# flags = ['abc', 'foo']
+#
+# [[platforms]]
+# triple = 'thumbv7neon-linux-androideabi'
+# target-features = ['bmi1', 'bmi2', 'sse', 'sse3', 'sse4.2', 'xsaveopt']
+# flags = ['getrandom_backend="custom"', 'tokio_unstable']
+#
+# [[platforms]]
+# triple = 'thumbv7neon-linux-androideabi'
+# target-features = 'all'
+# flags = ['getrandom_backend="custom"', 'tokio_unstable']
 # [[traversal-excludes.ids]]
 # name = 'lower-a'
 # version = '0.1.0'
