@@ -210,10 +210,11 @@ impl TargetSpecExpression {
                     // https://github.com/rust-lang/cargo/issues/7442 for more details.
                     Some(false)
                 }
-                Predicate::Flag(flag) => {
+                Predicate::Flag(flag) => match boolean_literal(flag) {
+                    Some(value) => Some(value),
                     // This returns false by default but true in some cases.
-                    Some(platform.has_flag(flag))
-                }
+                    None => Some(platform.has_flag(flag)),
+                },
                 Predicate::KeyValue { .. } => {
                     // This is always interpreted by Cargo as false.
                     Some(false)
@@ -234,6 +235,19 @@ impl FromStr for TargetSpecExpression {
 impl fmt::Display for TargetSpecExpression {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.expression_str())
+    }
+}
+
+/// Converts the flags `true` and `false` into booleans, and returns `None` for
+/// other flags.
+///
+/// cfg-expr parses `cfg(true)` and `cfg(false)` as flags named `true` and
+/// `false`, but Cargo treats them as constants.
+fn boolean_literal(flag: &str) -> Option<bool> {
+    match flag {
+        "true" => Some(true),
+        "false" => Some(false),
+        _ => None,
     }
 }
 
@@ -285,6 +299,7 @@ impl fmt::Display for TargetSpecPlainString {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::TargetFeatures;
     use cfg_expr::{
         Predicate, TargetPredicate,
         targets::{Abi, Arch, Family, Os},
@@ -408,6 +423,47 @@ mod tests {
             expr.inner.predicates().collect::<Vec<_>>(),
             vec![Predicate::Flag("foo")],
         );
+    }
+
+    #[test]
+    fn test_boolean_literals() {
+        let platform = Platform::new("x86_64-unknown-linux-gnu", TargetFeatures::Unknown)
+            .expect("platform is known");
+        // Flags called "true" and "false" don't change what the literals mean.
+        let mut platform_with_flags = platform.clone();
+        platform_with_flags.add_flags(["true", "false"]);
+
+        let cases = [
+            ("cfg(true)", Some(true)),
+            ("cfg(false)", Some(false)),
+            ("cfg(not(true))", Some(false)),
+            ("cfg(not(false))", Some(true)),
+            ("cfg(all(true, unix))", Some(true)),
+            ("cfg(all(true, windows))", Some(false)),
+            ("cfg(all(false, unix))", Some(false)),
+            ("cfg(any(true, windows))", Some(true)),
+            ("cfg(any(false, unix))", Some(true)),
+            ("cfg(any(false, windows))", Some(false)),
+            ("cfg(all(true, not(any(false, windows))))", Some(true)),
+            // The platform's target features are unknown, so the result is only
+            // known if the literal decides it.
+            ("cfg(any(true, target_feature = \"sse\"))", Some(true)),
+            ("cfg(any(false, target_feature = \"sse\"))", None),
+            ("cfg(all(true, target_feature = \"sse\"))", None),
+            ("cfg(all(false, target_feature = \"sse\"))", Some(false)),
+            // These are key-value pairs, not boolean literals.
+            ("cfg(true = \"foo\")", Some(false)),
+            ("cfg(not(false = \"foo\"))", Some(true)),
+        ];
+        for (input, expected) in cases {
+            let spec = TargetSpec::new(input).expect("spec is valid");
+            assert_eq!(spec.eval(&platform), expected, "`{input}` without flags");
+            assert_eq!(
+                spec.eval(&platform_with_flags),
+                expected,
+                "`{input}` with flags",
+            );
+        }
     }
 
     #[test]

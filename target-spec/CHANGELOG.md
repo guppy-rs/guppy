@@ -7,6 +7,10 @@
 
 - With the `summaries` feature, errors for invalid `target-features` values in a `PlatformSummary` now list the accepted values: `"unknown"`, `"all"`, or a list of target features. Previously, a value of the wrong type failed with serde's "data did not match any variant" message.
 
+### Fixed
+
+- `cfg(true)` and `cfg(false)` now always evaluate to true and false respectively, matching Cargo 1.88 and above. Previously, `true` and `false` were treated as flags, so `cfg(true)` evaluated to false unless a flag called `true` was added to the `Platform`.
+
 ## [3.8.0] - 2026-10-29
 
 ### Added
