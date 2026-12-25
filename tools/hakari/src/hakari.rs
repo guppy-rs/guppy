@@ -2874,6 +2874,333 @@ mod tests {
         )
     }
 
+    // --- Top-level lines on configured platforms ---
+
+    #[test]
+    fn top_level_lines_simulated_on_each_input_separately() {
+        // * Without any flags:
+        //   * `one` builds `leaf` with `y`, and `two` builds it without `y`, so
+        //     hakari adds `leaf` with `y` to the top-level section.
+        // * With `flag_a`:
+        //   * `leaf` is always built with `y`.
+        //   * `x` is always built with `p`, because `leaf` asks for it.
+        // * With `flag_b`:
+        //   * `leaf` is always built with `y`.
+        //   * `x` is always built with `q`, because `leaf` asks for it.
+        //
+        // The top-level section also builds `x` with `p` if `flag_a` is set, and
+        // with `q` if `flag_b` is set. So `x` doesn't need to be in the output.
+        // Hakari would only add it if it mixed up the results for `flag_a` and
+        // `flag_b`, which have the same triple.
+        let workspace = TempWorkspace::new(
+            &[
+                (
+                    "leaf",
+                    r#"
+                    [features]
+                    y = []
+
+                    [target.'cfg(flag_a)'.dependencies]
+                    x = { path = "../x", features = ["p"] }
+
+                    [target.'cfg(flag_b)'.dependencies]
+                    x = { path = "../x", features = ["q"] }
+                    "#,
+                ),
+                (
+                    "x",
+                    r#"
+                    [features]
+                    p = []
+                    q = []
+                    "#,
+                ),
+            ],
+            &[
+                (
+                    "one",
+                    r#"
+                    [dependencies]
+                    leaf = { path = "../../third-party/leaf", features = ["y"] }
+                    "#,
+                ),
+                (
+                    "two",
+                    r#"
+                    [dependencies]
+                    leaf = { path = "../../third-party/leaf" }
+
+                    [target.'cfg(any(flag_a, flag_b))'.dependencies]
+                    leaf = { path = "../../third-party/leaf", features = ["y"] }
+                    "#,
+                ),
+            ],
+        );
+        workspace.assert_output_verifies(
+            &[Some("flag_a"), Some("flag_b")],
+            &[OutputSection {
+                triple: None,
+                build_platform: BuildPlatform::Target,
+                packages: BTreeMap::from([("leaf", BTreeSet::from(["y"]))]),
+            }],
+        );
+    }
+
+    #[test]
+    fn top_level_lines_with_resolver_1() {
+        // `excluded` is a final exclude, so hakari never writes it out.
+        //
+        // * On every platform:
+        //   * `one` builds `leaf` with `y`, and `two` builds it without `y`, so
+        //     hakari adds `leaf` with `y` to the top-level section.
+        //   * `one` and `two` build `x` with `p` and `q`, because `leaf` asks for
+        //     `p` and `excluded` asks for `q`.
+        // * On Linux:
+        //   * `three` builds `x` without any features, so hakari adds `x` with
+        //     `p` and `q` to the Linux section.
+        //
+        // On other platforms, the top-level section by itself builds `x` with only
+        // `p`. But version 1 of the resolver turns on the features listed in the
+        // Linux section on every platform, so `x` is still built with `p` and `q`.
+        // So `x` doesn't need to be in the top-level section.
+        let workspace = TempWorkspace::new(
+            &[
+                (
+                    "excluded",
+                    r#"
+                    [features]
+                    y = []
+
+                    [dependencies]
+                    x = { path = "../x", features = ["q"] }
+                    "#,
+                ),
+                (
+                    "leaf",
+                    r#"
+                    [features]
+                    y = []
+
+                    [dependencies]
+                    x = { path = "../x", features = ["p"] }
+                    "#,
+                ),
+                (
+                    "x",
+                    r#"
+                    [features]
+                    p = []
+                    q = []
+                    "#,
+                ),
+            ],
+            &[
+                (
+                    "one",
+                    r#"
+                    [dependencies]
+                    excluded = { path = "../../third-party/excluded", features = ["y"] }
+                    leaf = { path = "../../third-party/leaf", features = ["y"] }
+                    "#,
+                ),
+                (
+                    "three",
+                    r#"
+                    [target.'cfg(unix)'.dependencies]
+                    x = { path = "../../third-party/x" }
+                    "#,
+                ),
+                (
+                    "two",
+                    r#"
+                    [dependencies]
+                    excluded = { path = "../../third-party/excluded" }
+                    leaf = { path = "../../third-party/leaf" }
+                    "#,
+                ),
+            ],
+        );
+        let graph = workspace.graph();
+        let excluded = graph
+            .packages()
+            .find(|package| package.name() == "excluded")
+            .expect("excluded is in the graph");
+        let mut builder = shared_triple_builder(&graph, &[None]);
+        builder
+            .set_resolver(CargoResolverVersion::V1)
+            .add_final_excludes([excluded.id()])
+            .expect("excluded is known to the graph");
+        assert_eq!(
+            OutputSection::all(&builder.compute()),
+            [
+                OutputSection {
+                    triple: None,
+                    build_platform: BuildPlatform::Target,
+                    packages: BTreeMap::from([("leaf", BTreeSet::from(["y"]))]),
+                },
+                OutputSection {
+                    triple: Some(SHARED_TRIPLE),
+                    build_platform: BuildPlatform::Target,
+                    packages: BTreeMap::from([("x", BTreeSet::from(["p", "q"]))]),
+                },
+            ],
+        );
+    }
+
+    #[test]
+    fn target_and_host_lines_simulated_together() {
+        // `mac` is a proc macro, so it's always built on the host.
+        //
+        // * On platforms that aren't Unix:
+        //   * `one` builds `mac` with `q`, and `two` builds it without `q`, so
+        //     hakari adds `mac` with `q` to the host's top-level section.
+        //   * `one` builds `leaf` without `y`, and `two` builds it with `y`, so
+        //     hakari adds `leaf` with `y` to the target's top-level section.
+        // * On Linux:
+        //   * `mac` is always built with `q` and `r`, because `leaf` asks for
+        //     them.
+        //
+        // On Linux, the top-level sections build `mac` with:
+        //
+        // * `q` and `r`, because the target's section has `leaf`.
+        // * `q`, because the host's section has it.
+        //
+        // Cargo builds both sections at once, so `mac` is only built with `q` and
+        // `r`. So `mac` doesn't need to be in the Linux section. Hakari would
+        // only add it if it looked at the target and host sections separately.
+        let workspace = TempWorkspace::new(
+            &[
+                (
+                    "leaf",
+                    r#"
+                    [features]
+                    y = []
+
+                    [dependencies]
+                    mac = { path = "../mac" }
+
+                    [target.'cfg(unix)'.dependencies]
+                    mac = { path = "../mac", features = ["q", "r"] }
+                    "#,
+                ),
+                (
+                    "mac",
+                    r#"
+                    [lib]
+                    proc-macro = true
+
+                    [features]
+                    q = []
+                    r = []
+                    "#,
+                ),
+            ],
+            &[
+                (
+                    "one",
+                    r#"
+                    [dependencies]
+                    leaf = { path = "../../third-party/leaf" }
+
+                    [build-dependencies]
+                    mac = { path = "../../third-party/mac", features = ["q"] }
+                    "#,
+                ),
+                (
+                    "two",
+                    r#"
+                    [dependencies]
+                    leaf = { path = "../../third-party/leaf", features = ["y"] }
+                    "#,
+                ),
+            ],
+        );
+        workspace.assert_output_verifies(
+            &[None],
+            &[
+                OutputSection {
+                    triple: None,
+                    build_platform: BuildPlatform::Target,
+                    packages: BTreeMap::from([("leaf", BTreeSet::from(["y"]))]),
+                },
+                OutputSection {
+                    triple: None,
+                    build_platform: BuildPlatform::Host,
+                    packages: BTreeMap::from([("mac", BTreeSet::from(["q"]))]),
+                },
+            ],
+        );
+    }
+
+    #[test]
+    fn final_excludes_simulated_in_single_section() {
+        // * `one` builds `leaf` with `y`, and `two` builds it without `y`. `leaf` is
+        //   a final exclude, so hakari never writes it out.
+        // * `x` is always built with `p`.
+        //
+        // So `x` doesn't need to be in the output. But hakari still simulates the
+        // top-level section with `leaf` in it, which builds `x` without `p`, and
+        // adds `x` as a result. The extra line is harmless, and removing it would
+        // change existing output. So we need to keep it until there's a new dep
+        // format version.
+        let workspace = TempWorkspace::new(
+            &[
+                (
+                    "leaf",
+                    r#"
+                    [features]
+                    y = []
+
+                    [dependencies]
+                    x = { path = "../x" }
+                    "#,
+                ),
+                (
+                    "x",
+                    r#"
+                    [features]
+                    p = []
+                    "#,
+                ),
+            ],
+            &[
+                (
+                    "one",
+                    r#"
+                    [dependencies]
+                    leaf = { path = "../../third-party/leaf", features = ["y"] }
+                    x = { path = "../../third-party/x", features = ["p"] }
+                    "#,
+                ),
+                (
+                    "two",
+                    r#"
+                    [dependencies]
+                    leaf = { path = "../../third-party/leaf" }
+                    x = { path = "../../third-party/x", features = ["p"] }
+                    "#,
+                ),
+            ],
+        );
+        let graph = workspace.graph();
+        let leaf = graph
+            .packages()
+            .find(|package| package.name() == "leaf")
+            .expect("leaf is in the graph");
+        let mut builder = shared_triple_builder(&graph, &[None]);
+        builder
+            .add_final_excludes([leaf.id()])
+            .expect("leaf is known to the graph");
+        assert_eq!(
+            OutputSection::all(&builder.compute()),
+            [OutputSection {
+                triple: None,
+                build_platform: BuildPlatform::Target,
+                packages: BTreeMap::from([("x", BTreeSet::from(["p"]))]),
+            }],
+        );
+    }
+
     /// One dependency section of the generated output.
     #[derive(Debug, Eq, PartialEq)]
     struct OutputSection<'a> {
