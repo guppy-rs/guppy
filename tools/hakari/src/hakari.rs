@@ -861,21 +861,11 @@ impl<'g> Hakari<'g> {
                     };
 
                     let mut cargo_opts = CargoOptions::new();
-                    let platform_spec = match input {
-                        InputPlatform::Platform(idx) => {
-                            let platform = builder
-                                .platforms
-                                .input_platform(idx)
-                                .expect("feature sets' platforms are from this builder");
-                            PlatformSpec::from(platform.clone())
-                        }
-                        InputPlatform::Always => PlatformSpec::Always,
-                    };
                     // Third-party dependencies are built without including dev.
                     cargo_opts
                         .set_include_dev(false)
                         .set_initials_platform(initials_platform)
-                        .set_platform(platform_spec)
+                        .set_platform(builder.platforms.platform_spec(input))
                         .set_resolver(builder.resolver)
                         .add_omitted_packages(computed_map_build.traversal_excludes.iter());
                     let cargo_set = features
@@ -1764,25 +1754,7 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
         output_single_feature: bool,
     ) {
         inner_map.retain(|_, (package, features)| {
-            let feature_set = package.to_feature_set(named_feature_filter(
-                StandardFeatures::None,
-                features.iter().copied(),
-            ));
-
-            let root_features: BTreeSet<_> = feature_set
-                .root_ids(DependencyDirection::Forward)
-                .filter_map(|f| match f.label() {
-                    FeatureLabel::Named(name) => Some(name),
-                    FeatureLabel::Base => None,
-                    FeatureLabel::OptionalDependency(name) => {
-                        debug_assert!(
-                            false,
-                            "root features must be named or base, found optional dependency {name}",
-                        );
-                        None
-                    }
-                })
-                .collect();
+            let root_features = Self::root_features(package, features);
 
             if root_features.is_empty() {
                 // No features left -- remove it from the map if output_single_feature is false. If
@@ -1794,6 +1766,31 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
                 true
             }
         });
+    }
+
+    fn root_features(
+        package: &PackageMetadata<'g>,
+        features: &BTreeSet<&'g str>,
+    ) -> BTreeSet<&'g str> {
+        let feature_set = package.to_feature_set(named_feature_filter(
+            StandardFeatures::None,
+            features.iter().copied(),
+        ));
+
+        feature_set
+            .root_ids(DependencyDirection::Forward)
+            .filter_map(|f| match f.label() {
+                FeatureLabel::Named(name) => Some(name),
+                FeatureLabel::Base => None,
+                FeatureLabel::OptionalDependency(name) => {
+                    debug_assert!(
+                        false,
+                        "root features must be named or base, found optional dependency {name}",
+                    );
+                    None
+                }
+            })
+            .collect()
     }
 }
 
@@ -2507,6 +2504,32 @@ mod tests {
         packages: BTreeMap<&'a str, BTreeSet<&'a str>>,
     }
 
+    impl<'a> OutputSection<'a> {
+        fn all(hakari: &'a Hakari<'_>) -> Vec<Self> {
+            hakari
+                .output_map
+                .iter()
+                .map(|(key, packages)| {
+                    let triple = match key.platform {
+                        OutputPlatform::Always => None,
+                        OutputPlatform::Platform(idx) => {
+                            Some(hakari.output_triple(idx).expect("index is valid"))
+                        }
+                    };
+                    let packages = packages
+                        .values()
+                        .map(|(package, features)| (package.name(), features.clone()))
+                        .collect();
+                    Self {
+                        triple,
+                        build_platform: key.build_platform,
+                        packages,
+                    }
+                })
+                .collect()
+        }
+    }
+
     struct TempWorkspace {
         dir: Utf8TempDir,
     }
@@ -2549,28 +2572,7 @@ mod tests {
             let graph = self.graph();
             let hakari = shared_triple_builder(&graph, flags).compute();
 
-            let actual: Vec<_> = hakari
-                .output_map
-                .iter()
-                .map(|(key, packages)| {
-                    let triple = match key.platform {
-                        OutputPlatform::Always => None,
-                        OutputPlatform::Platform(idx) => {
-                            Some(hakari.output_triple(idx).expect("index is valid"))
-                        }
-                    };
-                    let packages = packages
-                        .values()
-                        .map(|(package, features)| (package.name(), features.clone()))
-                        .collect();
-                    OutputSection {
-                        triple,
-                        build_platform: key.build_platform,
-                        packages,
-                    }
-                })
-                .collect();
-            assert_eq!(actual, expected, "the output matches");
+            assert_eq!(OutputSection::all(&hakari), expected, "the output matches");
 
             let toml = hakari
                 .to_toml_string(&HakariOutputOptions::new())
