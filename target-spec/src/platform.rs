@@ -161,6 +161,9 @@ impl Platform {
     /// A default `cargo build` will always evaluate flags to false, but custom wrappers may cause
     /// some flags to evaluate to true. For example, as of version 0.6, `cargo web build` will cause
     /// `cargo_web` to evaluate to true.
+    ///
+    /// Note that, regardless of what flags are passed in here, `cfg(true)` is always true, and
+    /// `cfg(false)` is always false.
     pub fn add_flags(&mut self, flags: impl IntoIterator<Item = impl Into<Cow<'static, str>>>) {
         self.flags.extend(flags.into_iter().map(|s| s.into()));
     }

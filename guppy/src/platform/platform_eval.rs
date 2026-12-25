@@ -368,6 +368,26 @@ mod tests {
     }
 
     #[test]
+    fn boolean_literals_are_constant_on_platforms() {
+        let true_impl = specs(&["cfg(true)"]);
+        let false_impl = specs(&["cfg(false)"]);
+
+        for platform in [linux(), windows()] {
+            let platform_spec = PlatformSpec::Platforms(vec![platform]);
+            assert_eq!(
+                PlatformStatus::new(&true_impl).enabled_on(&platform_spec),
+                EnabledTernary::Enabled,
+                "cfg(true) is enabled on {platform_spec:?}",
+            );
+            assert_eq!(
+                PlatformStatus::new(&false_impl).enabled_on(&platform_spec),
+                EnabledTernary::Disabled,
+                "cfg(false) is disabled on {platform_spec:?}",
+            );
+        }
+    }
+
+    #[test]
     fn k3_truth_tables() {
         use EnabledTernary::*;
 
