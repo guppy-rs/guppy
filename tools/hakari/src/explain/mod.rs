@@ -159,12 +159,12 @@ impl<'g, 'a> ExplainIntermediate<'g, 'a> {
         let mut host_map: IntermediateMap<'g, 'a> = BTreeMap::new();
 
         // Look at the computed map to figure out which packages are built.
-        let configured_platforms = hakari
+        let input_platforms = hakari
             .builder
             .platforms
             .inputs()
-            .map(|(idx, _)| InputPlatform::Platform(idx));
-        let platforms = std::iter::once(InputPlatform::Always).chain(configured_platforms);
+            .map(InputPlatform::Platform);
+        let platforms = std::iter::once(InputPlatform::Always).chain(input_platforms);
         let map_keys = platforms.map(|platform| (platform, dep_id));
 
         for (platform, package_id) in map_keys {

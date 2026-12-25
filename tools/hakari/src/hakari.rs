@@ -150,8 +150,8 @@ impl<'g> HakariBuilder<'g> {
     /// set.
     pub fn platforms(&self) -> impl ExactSizeIterator<Item = &str> + '_ {
         self.platforms
-            .inputs()
-            .map(|(_, platform)| platform.triple_str())
+            .configured()
+            .map(|platform| platform.triple_str())
     }
 
     /// Sets the Cargo resolver version.
@@ -421,6 +421,16 @@ impl<'g> HakariBuilder<'g> {
         };
 
         StructuralExcludes { cycle_forming }
+    }
+
+    /// Returns the options that are shared by all the builds hakari simulates
+    /// on this input platform.
+    fn make_cargo_options(&self, input: InputPlatform) -> CargoOptions<'_> {
+        let mut cargo_options = CargoOptions::new();
+        cargo_options
+            .set_resolver(self.resolver)
+            .set_platform(self.platforms.platform_spec(input));
+        cargo_options
     }
 
     fn make_features_only<'b>(&'b self) -> FeatureSet<'g> {
@@ -1105,28 +1115,19 @@ impl<'g, 'b> ComputedMapBuild<'g, 'b> {
         ];
 
         // Features for the "always" platform spec.
-        let always_features = features_include_dev.iter().map(|&(features, include_dev)| {
-            (
-                InputPlatform::Always,
-                PlatformSpec::Always,
-                features,
-                include_dev,
-            )
-        });
+        let always_features = features_include_dev
+            .iter()
+            .map(|&(features, include_dev)| (InputPlatform::Always, features, include_dev));
 
         // Features for specified platforms.
         let specified_features =
             features_include_dev
                 .iter()
                 .flat_map(|&(features, include_dev)| {
-                    builder.platforms.inputs().map(move |(idx, platform)| {
-                        (
-                            InputPlatform::Platform(idx),
-                            PlatformSpec::from(platform.clone()),
-                            features,
-                            include_dev,
-                        )
-                    })
+                    builder
+                        .platforms
+                        .inputs()
+                        .map(move |idx| (InputPlatform::Platform(idx), features, include_dev))
                 });
         let platforms_features: Vec<_> = always_features.chain(specified_features).collect();
 
@@ -1142,12 +1143,10 @@ impl<'g, 'b> ComputedMapBuild<'g, 'b> {
             .into_par_iter()
             // The cargo_set computation in the inner iterator is the most expensive part of the
             // process, so use flat_map instead of flat_map_iter.
-            .flat_map(|(input, platform_spec, feature_filter, include_dev)| {
-                let mut cargo_options = CargoOptions::new();
+            .flat_map(|(input, feature_filter, include_dev)| {
+                let mut cargo_options = builder.make_cargo_options(input);
                 cargo_options
                     .set_include_dev(include_dev)
-                    .set_resolver(builder.resolver)
-                    .set_platform(platform_spec)
                     .add_omitted_packages(traversal_excludes.iter());
 
                 workspace.par_iter().map(move |workspace_package| {
@@ -1303,13 +1302,11 @@ impl<'g, 'b> ComputedMapBuild<'g, 'b> {
                 BuildPlatform::Host => InitialsPlatform::Host,
             };
 
-            let mut cargo_opts = CargoOptions::new();
+            let mut cargo_opts = builder.make_cargo_options(build.input);
             // Third-party dependencies are built without including dev.
             cargo_opts
                 .set_include_dev(false)
                 .set_initials_platform(initials_platform)
-                .set_platform(builder.platforms.platform_spec(build.input))
-                .set_resolver(builder.resolver)
                 .add_omitted_packages(self.traversal_excludes.iter());
             let cargo_set = features
                 .into_cargo_set(&cargo_opts)
@@ -1800,11 +1797,8 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
         &self,
         final_excludes: &HashSet<&'g PackageId>,
     ) -> impl Iterator<Item = SimulatedBuild<'g>> {
-        let inputs = std::iter::once(InputPlatform::Always).chain(
-            self.platforms
-                .inputs()
-                .map(|(idx, _)| InputPlatform::Platform(idx)),
-        );
+        let inputs = std::iter::once(InputPlatform::Always)
+            .chain(self.platforms.inputs().map(InputPlatform::Platform));
         inputs.map(move |input| {
             // For `InputPlatform::Always`, both of these are
             // `OutputPlatform::Always`. We use a set for deduplication.
@@ -2771,27 +2765,21 @@ mod tests {
         let flags = [Some("flag_a"), Some("flag_b")];
         let graph = workspace.graph();
         let hakari = shared_triple_builder(&graph, &flags).compute();
-        let computed: Vec<_> = hakari
-            .computed_map
-            .iter()
-            .map(|(&(input, package_id), value)| {
-                let platform_flags: Option<Vec<_>> = match input {
-                    InputPlatform::Always => None,
-                    InputPlatform::Platform(idx) => {
-                        let platform = hakari.input_platform(idx).expect("index is valid");
-                        Some(platform.flags().collect())
-                    }
-                };
-                let package = graph.metadata(package_id).expect("package is in the graph");
-                let feature_sets: Vec<_> = value.target_inner.keys().cloned().collect();
-                (platform_flags, package.name(), feature_sets)
-            })
-            .collect();
         assert_eq!(
-            computed,
+            ComputedBuild::all(&hakari),
             [
-                (Some(vec!["flag_a"]), "x", vec![BTreeSet::from(["p"])]),
-                (Some(vec!["flag_b"]), "x", vec![BTreeSet::from(["q"])]),
+                ComputedBuild {
+                    flags: vec!["flag_a"],
+                    package: "x",
+                    target_features: vec![BTreeSet::from(["p"])],
+                    host_features: vec![],
+                },
+                ComputedBuild {
+                    flags: vec!["flag_b"],
+                    package: "x",
+                    target_features: vec![BTreeSet::from(["q"])],
+                    host_features: vec![],
+                },
             ],
             "x is built one way on each input platform"
         );
@@ -3641,6 +3629,46 @@ mod tests {
         )
     }
 
+    /// The ways a package is built on one input platform.
+    #[derive(Debug, Eq, PartialEq)]
+    struct ComputedBuild<'a> {
+        flags: Vec<&'a str>,
+        package: &'a str,
+        target_features: Vec<BTreeSet<&'a str>>,
+        host_features: Vec<BTreeSet<&'a str>>,
+    }
+
+    impl<'a> ComputedBuild<'a> {
+        /// Returns everything in the computed map. All the packages in it must
+        /// be platform-specific.
+        fn all(hakari: &'a Hakari<'_>) -> Vec<Self> {
+            hakari
+                .computed_map
+                .iter()
+                .map(|(&(input, package_id), value)| {
+                    let idx = match input {
+                        InputPlatform::Always => {
+                            panic!("{package_id} is only built on specific platforms")
+                        }
+                        InputPlatform::Platform(idx) => idx,
+                    };
+                    let platform = hakari.input_platform(idx).expect("index is valid");
+                    let package = hakari
+                        .builder()
+                        .graph()
+                        .metadata(package_id)
+                        .expect("package is in the graph");
+                    Self {
+                        flags: platform.flags().collect(),
+                        package: package.name(),
+                        target_features: value.target_inner.keys().cloned().collect(),
+                        host_features: value.host_inner.keys().cloned().collect(),
+                    }
+                })
+                .collect()
+        }
+    }
+
     /// One dependency section of the generated output.
     #[derive(Debug, Eq, PartialEq)]
     struct OutputSection<'a> {
@@ -3892,14 +3920,14 @@ mod proptests {
                     feature_list.named_features().collect::<BTreeSet<_>>()
                 };
 
-                let (first_input, _) = platforms.inputs().next().expect("there's an input platform");
+                let first_input = platforms.inputs().next().expect("there's an input platform");
                 let sections = [
                     (OutputPlatform::Always, vec![PlatformSpec::Always]),
                     (
                         platforms.output_for_input(InputPlatform::Platform(first_input)),
                         platforms
                             .inputs()
-                            .map(|(_, platform)| PlatformSpec::from(platform.clone()))
+                            .map(|idx| platforms.platform_spec(InputPlatform::Platform(idx)))
                             .collect(),
                     ),
                 ];
