@@ -1,7 +1,7 @@
 // Copyright (c) The cargo-guppy Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use guppy::platform::Platform;
+use guppy::platform::{Platform, PlatformSpec};
 use iddqd::{IdOrdItem, IdOrdMap, id_upcast};
 use indexmap::IndexMap;
 use std::{collections::BTreeSet, sync::Arc};
@@ -94,6 +94,15 @@ impl PlatformMap {
 
     pub(crate) fn input_platform(&self, idx: InputPlatformIdx) -> Option<&Arc<Platform>> {
         self.inputs.get(&idx).map(|entry| &entry.platform)
+    }
+
+    pub(crate) fn platform_spec(&self, input: InputPlatform) -> PlatformSpec {
+        match input {
+            InputPlatform::Always => PlatformSpec::Always,
+            InputPlatform::Platform(idx) => {
+                PlatformSpec::from(self.input_entry(idx).platform.clone())
+            }
+        }
     }
 
     pub(crate) fn output_triple(&self, idx: OutputPlatformIdx) -> Option<&str> {
