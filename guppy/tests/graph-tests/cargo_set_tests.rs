@@ -17,7 +17,7 @@ use guppy::{
     },
     platform::{EnabledTernary, Platform, PlatformSpec, TargetFeatures},
 };
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 struct CargoLinkVisitorForTesting<'a, 'g> {
     /// Optional filter of `link`s.  If `None`, then all links are accepted.
@@ -36,6 +36,10 @@ struct CargoLinkVisitorForTesting<'a, 'g> {
     /// Like `trace`, but also records the `BuildPlatform` each link was
     /// visited on.
     platform_trace: Vec<(BuildPlatform, String)>,
+
+    /// The debug output of `platform_spec` and `build_dep_platform_spec` for
+    /// each `BuildPlatform`. (`PlatformSpec` doesn't implement `Ord`.)
+    platform_specs: BTreeSet<(BuildPlatform, String, String)>,
 }
 
 impl<'a, 'g> CargoLinkVisitorForTesting<'a, 'g> {
@@ -45,6 +49,7 @@ impl<'a, 'g> CargoLinkVisitorForTesting<'a, 'g> {
             include_dev_of: None,
             trace: vec![],
             platform_trace: vec![],
+            platform_specs: BTreeSet::new(),
         }
     }
 
@@ -54,6 +59,7 @@ impl<'a, 'g> CargoLinkVisitorForTesting<'a, 'g> {
             include_dev_of: None,
             trace: vec![],
             platform_trace: vec![],
+            platform_specs: BTreeSet::new(),
         }
     }
 
@@ -63,6 +69,7 @@ impl<'a, 'g> CargoLinkVisitorForTesting<'a, 'g> {
             include_dev_of: Some(initial),
             trace: vec![],
             platform_trace: vec![],
+            platform_specs: BTreeSet::new(),
         }
     }
 }
@@ -107,17 +114,12 @@ impl<'g> CargoLinkVisitor<'g> for CargoLinkVisitorForTesting<'_, 'g> {
             DependencyDirection::Forward,
             "direction for {link_str}",
         );
-        match cx.build_platform() {
-            BuildPlatform::Target => {}
-            BuildPlatform::Host => {
-                assert_eq!(
-                    format!("{:?}", cx.platform_spec()),
-                    format!("{:?}", cx.build_dep_platform_spec()),
-                    "host pass evaluates all deps against the host platform for {link_str}",
-                );
-            }
-        }
 
+        self.platform_specs.insert((
+            cx.build_platform(),
+            format!("{:?}", cx.platform_spec()),
+            format!("{:?}", cx.build_dep_platform_spec()),
+        ));
         self.trace.push(link_str.clone());
         self.platform_trace.push((cx.build_platform(), link_str));
         self.link_filter.map(|f| f(link)).unwrap_or(true)
@@ -267,6 +269,54 @@ fn test_cargo_options_accessors() {
         format!("{:?}", PlatformSpec::from(windows()))
     );
     assert_eq!(options.omitted_packages().collect::<Vec<_>>(), [omitted_id]);
+}
+
+/// Only build dependencies of packages built for the target are evaluated
+/// against a different platform from the one the package is built for.
+#[test]
+fn test_cargo_options_platform_for() {
+    let mut opts = CargoOptions::new();
+    opts.set_target_platform(linux())
+        .set_host_platform(windows());
+
+    // `PlatformSpec` doesn't implement `PartialEq` (because its variant
+    // contains a Vec of platforms rather than a btree set or similar), so
+    // compare debug output.
+    let actual: Vec<_> = BuildPlatform::VALUES
+        .iter()
+        .flat_map(|&build_platform| {
+            DependencyKind::VALUES
+                .iter()
+                .map(move |&kind| (build_platform, kind))
+        })
+        .map(|(build_platform, kind)| {
+            let platform_spec = opts.platform_for(build_platform, kind);
+            (build_platform, kind, format!("{platform_spec:?}"))
+        })
+        .collect();
+
+    let target = format!("{:?}", PlatformSpec::from(linux()));
+    let host = format!("{:?}", PlatformSpec::from(windows()));
+    assert_ne!(target, host, "the target and host platforms are distinct");
+    assert_eq!(
+        actual,
+        [
+            (
+                BuildPlatform::Target,
+                DependencyKind::Normal,
+                target.clone()
+            ),
+            (BuildPlatform::Target, DependencyKind::Development, target),
+            (BuildPlatform::Target, DependencyKind::Build, host.clone()),
+            (BuildPlatform::Host, DependencyKind::Normal, host.clone()),
+            (
+                BuildPlatform::Host,
+                DependencyKind::Development,
+                host.clone()
+            ),
+            (BuildPlatform::Host, DependencyKind::Build, host),
+        ]
+    );
 }
 
 #[test]
@@ -450,6 +500,28 @@ fn test_cargo_link_visitor_build_platforms() {
     assert_eq!(
         platform_trace_links(&visitor.platform_trace, BuildPlatform::Host),
         links_to_strings(cargo_set.host_links()),
+    );
+}
+
+/// Build dependencies are evaluated against the host platform in both passes.
+/// Other dependencies are evaluated against the platform of the current pass.
+#[test]
+fn test_cargo_link_visitor_platform_specs() {
+    let mut opts = CargoOptions::new();
+    opts.set_target_platform(linux())
+        .set_host_platform(windows());
+
+    let mut visitor = CargoLinkVisitorForTesting::new();
+    cargo_set_with_visitor_and_options(JsonFixture::metadata1(), "testcrate", &mut visitor, &opts);
+
+    let target = format!("{:?}", PlatformSpec::from(linux()));
+    let host = format!("{:?}", PlatformSpec::from(windows()));
+    assert_eq!(
+        visitor.platform_specs,
+        BTreeSet::from([
+            (BuildPlatform::Target, target, host.clone()),
+            (BuildPlatform::Host, host.clone(), host),
+        ])
     );
 }
 

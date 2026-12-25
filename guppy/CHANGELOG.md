@@ -7,6 +7,7 @@
 
 - `CargoOptions` now has accessors for each of its options: `resolver`, `include_dev`, `initials_platform`, `target_platform`, `host_platform`, and `omitted_packages`. For example, these can be used to read the options that a `CargoSet` was built with, through `CargoSet::inputs`.
 - `platform::Cfg`, a type for custom cfgs such as `tokio_unstable` or `foo="bar"`. `Platform` has new methods to set and read these: `add_cfgs`, `cfgs` and `has_cfg`. They replace `add_flags`, `flags` and `has_flag`, which are now deprecated. The related types `CfgName` and `CfgKeyValue` are also in `platform`, and `CfgError` and `CfgErrorKind` are in `errors`.
+- `CargoOptions::platform_for` returns the platform that a package's dependencies are evaluated against, given the platform the package is built for and the kind of dependency. Normal and dev-dependencies are evaluated against the platform the package is built for, and build dependencies are always evaluated against the host platform.
 
 ### Fixed
 

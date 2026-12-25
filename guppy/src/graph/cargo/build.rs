@@ -11,7 +11,7 @@ use crate::{
         },
         feature::{ConditionalLink, FeatureLabel, FeatureQuery, FeatureSet, StandardFeatures},
     },
-    platform::{EnabledTernary, PlatformSpec},
+    platform::EnabledTernary,
     sorted_set::SortedSet,
 };
 use fixedbitset::FixedBitSet;
@@ -169,9 +169,10 @@ impl<'g> CargoSetBuildState<'g> {
 
         let is_enabled = |feature_set: &FeatureSet<'_>,
                           link: &PackageLink<'_>,
-                          kind: DependencyKind,
-                          platform_spec: &PlatformSpec| {
+                          build_platform: BuildPlatform,
+                          kind: DependencyKind| {
             let (from, to) = link.endpoints();
+            let platform_spec = self.opts.platform_for(build_platform, kind);
             let req_status = link.req_for_kind(kind).status();
             // Check the complete set to figure out whether we look at required_on or
             // enabled_on.
@@ -204,9 +205,6 @@ impl<'g> CargoSetBuildState<'g> {
 
         // 2. Figure out what packages will be included on the target platform, i.e. normal + dev
         // (if requested).
-        let target_platform = &self.opts.target_platform;
-        let host_platform = &self.opts.host_platform;
-
         let target_packages = target_query.resolve_with_fn(|cx, link| {
             let (from, to) = link.endpoints();
 
@@ -235,15 +233,18 @@ impl<'g> CargoSetBuildState<'g> {
             // Build dependencies are only considered if there's a build script.
             let consider_build = cargo_cx.considers_build_deps(&link);
 
-            let mut follow_target =
-                is_enabled(target_set, &link, DependencyKind::Normal, target_platform)
-                    || (consider_dev
-                        && is_enabled(
-                            target_set,
-                            &link,
-                            DependencyKind::Development,
-                            target_platform,
-                        ));
+            let mut follow_target = is_enabled(
+                target_set,
+                &link,
+                BuildPlatform::Target,
+                DependencyKind::Normal,
+            ) || (consider_dev
+                && is_enabled(
+                    target_set,
+                    &link,
+                    BuildPlatform::Target,
+                    DependencyKind::Development,
+                ));
 
             // Proc macros build on the host, so for normal/dev dependencies redirect it to the host
             // instead.
@@ -251,7 +252,12 @@ impl<'g> CargoSetBuildState<'g> {
 
             // Build dependencies are evaluated against the host platform.
             let build_dep_redirect = consider_build
-                && is_enabled(target_set, &link, DependencyKind::Build, host_platform);
+                && is_enabled(
+                    target_set,
+                    &link,
+                    BuildPlatform::Target,
+                    DependencyKind::Build,
+                );
 
             // Finally, process what needs to be done.
             if build_dep_redirect || proc_macro_redirect {
@@ -310,11 +316,16 @@ impl<'g> CargoSetBuildState<'g> {
 
                 // Only normal and build dependencies are typically considered. Dev-dependencies of
                 // initials are also considered.
-                let res = is_enabled(host_set, &link, DependencyKind::Normal, host_platform)
+                let res = is_enabled(host_set, &link, BuildPlatform::Host, DependencyKind::Normal)
                     || (consider_build
-                        && is_enabled(host_set, &link, DependencyKind::Build, host_platform))
+                        && is_enabled(host_set, &link, BuildPlatform::Host, DependencyKind::Build))
                     || (consider_dev
-                        && is_enabled(host_set, &link, DependencyKind::Development, host_platform));
+                        && is_enabled(
+                            host_set,
+                            &link,
+                            BuildPlatform::Host,
+                            DependencyKind::Development,
+                        ));
 
                 if res {
                     if from.in_workspace() {
@@ -403,7 +414,8 @@ impl<'g> CargoSetBuildState<'g> {
             .collect();
 
         let is_enabled =
-            |link: &ConditionalLink<'_>, kind: DependencyKind, platform_spec: &PlatformSpec| {
+            |link: &ConditionalLink<'_>, build_platform: BuildPlatform, kind: DependencyKind| {
+                let platform_spec = self.opts.platform_for(build_platform, kind);
                 let platform_status = link.status_for_kind(kind);
                 platform_status.enabled_on(platform_spec) != EnabledTernary::Disabled
             };
@@ -422,8 +434,6 @@ impl<'g> CargoSetBuildState<'g> {
         };
 
         // 1. Perform a feature query for the target.
-        let target_platform = &self.opts.target_platform;
-        let host_platform = &self.opts.host_platform;
         let target = target_query.resolve_with_fn(|cx, link| {
             let (from, to) = link.endpoints();
 
@@ -435,7 +445,7 @@ impl<'g> CargoSetBuildState<'g> {
             let consider_dev = self.opts.include_dev && cx.starts_from_initial(&link);
             let same_package = from.package_id() == to.package_id();
             // Build dependencies are evaluated against the host platform.
-            let build_enabled = is_enabled(&link, DependencyKind::Build, host_platform);
+            let build_enabled = is_enabled(&link, BuildPlatform::Target, DependencyKind::Build);
 
             // This resolver doesn't check for whether this package has a build script.
             //
@@ -471,10 +481,11 @@ impl<'g> CargoSetBuildState<'g> {
             // Edge 2 crosses into cc. It is a cross-package build edge, so `build_dep_redirect`
             // below sends cc to the host. Only the destination of a cross-package build edge moves
             // to the host, which is why following edge 1 does not put `main` there.
-            let mut follow_target = is_enabled(&link, DependencyKind::Normal, target_platform)
-                || (consider_dev
-                    && is_enabled(&link, DependencyKind::Development, target_platform))
-                || (same_package && build_enabled);
+            let mut follow_target =
+                is_enabled(&link, BuildPlatform::Target, DependencyKind::Normal)
+                    || (consider_dev
+                        && is_enabled(&link, BuildPlatform::Target, DependencyKind::Development))
+                    || (same_package && build_enabled);
 
             // Proc macros build on the host, so for normal/dev dependencies redirect it to the host
             // instead.
@@ -509,10 +520,10 @@ impl<'g> CargoSetBuildState<'g> {
                 // host platform.
                 let consider_dev = self.opts.include_dev && initials.contains_ix(from.feature_ix());
 
-                is_enabled(&link, DependencyKind::Normal, host_platform)
-                    || is_enabled(&link, DependencyKind::Build, host_platform)
+                is_enabled(&link, BuildPlatform::Host, DependencyKind::Normal)
+                    || is_enabled(&link, BuildPlatform::Host, DependencyKind::Build)
                     || (consider_dev
-                        && is_enabled(&link, DependencyKind::Development, host_platform))
+                        && is_enabled(&link, BuildPlatform::Host, DependencyKind::Development))
             });
 
         CargoIntermediateSet::TargetHost { target, host }
