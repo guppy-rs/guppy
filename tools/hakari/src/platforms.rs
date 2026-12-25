@@ -59,6 +59,10 @@ pub struct OutputPlatformIdx(usize);
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct PlatformMap {
+    /// The platforms that the builder was configured with, in the order they
+    /// were provided.
+    configured: Vec<Arc<Platform>>,
+    /// The platforms that hakari simulates builds on.
     inputs: IdOrdMap<InputPlatformEntry>,
     // Maps each output's triple to the input platforms that have that triple.
     //
@@ -69,27 +73,35 @@ pub(crate) struct PlatformMap {
 }
 
 impl PlatformMap {
-    pub(crate) fn new(platforms: Vec<Arc<Platform>>) -> Self {
+    pub(crate) fn new(configured: Vec<Arc<Platform>>) -> Self {
         let mut outputs: IndexMap<String, BTreeSet<InputPlatformIdx>> = IndexMap::new();
-        let entries = platforms.into_iter().enumerate().map(|(idx, platform)| {
-            let idx = InputPlatformIdx(idx);
+        let mut inputs = IdOrdMap::new();
+        for platform in &configured {
             let output = outputs.entry(platform.triple_str().to_owned());
             let output_idx = OutputPlatformIdx(output.index());
+            let idx = InputPlatformIdx(inputs.len());
             output.or_default().insert(idx);
-            InputPlatformEntry {
-                idx,
-                platform,
-                output_idx,
-            }
-        });
-        let inputs = IdOrdMap::from_iter_unique(entries).expect("each input has its own index");
-        Self { inputs, outputs }
+            inputs
+                .insert_unique(InputPlatformEntry {
+                    idx,
+                    platform: platform.clone(),
+                    output_idx,
+                })
+                .expect("each input has its own index");
+        }
+        Self {
+            configured,
+            inputs,
+            outputs,
+        }
     }
 
-    pub(crate) fn inputs(
-        &self,
-    ) -> impl ExactSizeIterator<Item = (InputPlatformIdx, &Arc<Platform>)> + '_ {
-        self.inputs.iter().map(|entry| (entry.idx, &entry.platform))
+    pub(crate) fn configured(&self) -> impl ExactSizeIterator<Item = &Arc<Platform>> + '_ {
+        self.configured.iter()
+    }
+
+    pub(crate) fn inputs(&self) -> impl ExactSizeIterator<Item = InputPlatformIdx> + '_ {
+        self.inputs.iter().map(|entry| entry.idx)
     }
 
     pub(crate) fn input_platform(&self, idx: InputPlatformIdx) -> Option<&Arc<Platform>> {
@@ -185,7 +197,10 @@ mod tests {
         let platforms = [&linux, &mac, &linux_flag, &windows, &mac];
         let map = PlatformMap::new(platforms.into_iter().cloned().collect());
 
-        let inputs: Vec<_> = map.inputs().collect();
+        let inputs: Vec<_> = map
+            .inputs()
+            .map(|idx| (idx, map.input_platform(idx).expect("index is valid")))
+            .collect();
         assert_eq!(
             inputs,
             [
@@ -197,13 +212,10 @@ mod tests {
             ],
             "each configured platform is a separate input"
         );
-        for (idx, platform) in inputs {
-            assert_eq!(map.input_platform(idx), Some(platform));
-        }
 
         let outputs: Vec<_> = map
             .inputs()
-            .map(|(idx, _)| map.output_for_input(InputPlatform::Platform(idx)))
+            .map(|idx| map.output_for_input(InputPlatform::Platform(idx)))
             .collect();
         assert_eq!(
             outputs,
@@ -232,13 +244,24 @@ mod tests {
 
         let shares_output: Vec<_> = map
             .inputs()
-            .map(|(idx, _)| map.shares_output(InputPlatform::Platform(idx)))
+            .map(|idx| map.shares_output(InputPlatform::Platform(idx)))
             .collect();
         assert_eq!(
             shares_output,
             [true, false, true, false, false],
             "the Linux platforms are different, but the macOS platforms are the same"
         );
+    }
+
+    #[test]
+    fn configured_platforms_are_listed_once() {
+        let linux = platform("x86_64-unknown-linux-gnu", None);
+        let linux_flag = platform("x86_64-unknown-linux-gnu", Some("my_flag"));
+        let mac = platform("aarch64-apple-darwin", None);
+        let platforms = vec![linux_flag.clone(), mac, linux, linux_flag];
+        let map = PlatformMap::new(platforms.clone());
+        let configured: Vec<_> = map.configured().cloned().collect();
+        assert_eq!(configured, platforms, "the order and repeats are preserved");
     }
 
     #[test]
