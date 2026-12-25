@@ -201,24 +201,30 @@ impl TargetSpecExpression {
                 Predicate::Target(target) => Some(platform.triple().matches(target)),
                 Predicate::TargetFeature(feature) => platform.target_features().matches(feature),
                 Predicate::Test | Predicate::DebugAssertions | Predicate::ProcMacro => {
-                    // Known families that always evaluate to false. See
+                    // These depend on how a crate is compiled rather than on
+                    // the platform, and Cargo warns against selecting
+                    // dependencies with them. We evaluate them all to false,
+                    // although Cargo evaluates `cfg(debug_assertions)` to true
+                    // by default. For Cargo's warning, see
                     // https://docs.rs/cargo-platform/0.1.1/src/cargo_platform/lib.rs.html#76.
                     Some(false)
                 }
-                Predicate::Feature(_) => {
-                    // NOTE: This is not supported by Cargo which always evaluates this to false. See
+                Predicate::Feature(feature) => {
+                    // cfg-expr has a separate predicate for `feature = "..."`,
+                    // but Cargo treats it like any other custom cfg, so we do
+                    // too. With `RUSTFLAGS='--cfg feature="foo"'`, Cargo
+                    // evaluates `cfg(feature = "foo")` to true (with a
+                    // warning), but turning on a Cargo feature called `foo`
+                    // doesn't make it true. See
                     // https://github.com/rust-lang/cargo/issues/7442 for more details.
-                    Some(false)
+                    Some(platform.has_key_value("feature", feature))
                 }
                 Predicate::Flag(flag) => match boolean_literal(flag) {
                     Some(value) => Some(value),
                     // This returns false by default but true in some cases.
-                    None => Some(platform.has_flag(flag)),
+                    None => Some(platform.has_name(flag)),
                 },
-                Predicate::KeyValue { .. } => {
-                    // This is always interpreted by Cargo as false.
-                    Some(false)
-                }
+                Predicate::KeyValue { key, val } => Some(platform.has_key_value(key, val)),
             }
         })
     }
@@ -243,7 +249,7 @@ impl fmt::Display for TargetSpecExpression {
 ///
 /// cfg-expr parses `cfg(true)` and `cfg(false)` as flags named `true` and
 /// `false`, but Cargo treats them as constants.
-fn boolean_literal(flag: &str) -> Option<bool> {
+pub(crate) fn boolean_literal(flag: &str) -> Option<bool> {
     match flag {
         "true" => Some(true),
         "false" => Some(false),
@@ -426,10 +432,12 @@ mod tests {
     }
 
     #[test]
+    #[expect(deprecated)]
     fn test_boolean_literals() {
         let platform = Platform::new("x86_64-unknown-linux-gnu", TargetFeatures::Unknown)
             .expect("platform is known");
         // Flags called "true" and "false" don't change what the literals mean.
+        // (`add_cfgs` doesn't accept them.)
         let mut platform_with_flags = platform.clone();
         platform_with_flags.add_flags(["true", "false"]);
 
@@ -485,13 +493,81 @@ mod tests {
         );
 
         let platform = Platform::build_target().unwrap();
-        // This should always evaluate to false.
+        // This should evaluate to false, since the platform has no custom cfgs.
         assert_eq!(expr.eval(&platform), Some(false));
 
         let expr = TargetSpec::new("cfg(not(bogus_key = \"bogus_value\"))")
             .expect("unknown predicate should parse");
-        // This is a cfg(not()), so it should always evaluate to true.
+        // This is a cfg(not()), so it should evaluate to true.
         assert_eq!(expr.eval(&platform), Some(true));
+    }
+
+    #[test]
+    fn test_key_values() {
+        let mut platform = Platform::new("x86_64-unknown-linux-gnu", TargetFeatures::Unknown)
+            .expect("platform is known");
+        let without_cfgs = platform.clone();
+        let cfgs = [
+            r#"foo="a""#,
+            r#"foo="b""#,
+            r#"empty="""#,
+            r#"path="a\b""#,
+            r#"feature="std""#,
+            r#"true="a""#,
+            "name",
+        ];
+        platform.add_cfgs(cfgs.map(|cfg| cfg.parse().expect("cfg is valid")));
+
+        // Each case has the results without and with the cfgs.
+        let cases = [
+            (r#"cfg(foo = "a")"#, Some(false), Some(true)),
+            (r#"cfg(foo = "b")"#, Some(false), Some(true)),
+            (r#"cfg(foo = "c")"#, Some(false), Some(false)),
+            (r#"cfg(foo="a")"#, Some(false), Some(true)),
+            (r#"cfg(empty = "")"#, Some(false), Some(true)),
+            (r#"cfg(path = "a\b")"#, Some(false), Some(true)),
+            (r#"cfg(not(foo = "a"))"#, Some(true), Some(false)),
+            (r#"cfg(not(foo = "c"))"#, Some(true), Some(true)),
+            (r#"cfg(all(foo = "a", foo = "b"))"#, Some(false), Some(true)),
+            (
+                r#"cfg(all(foo = "a", foo = "c"))"#,
+                Some(false),
+                Some(false),
+            ),
+            (r#"cfg(any(foo = "a", foo = "c"))"#, Some(false), Some(true)),
+            (r#"cfg(all(unix, not(foo = "a")))"#, Some(true), Some(false)),
+            // Names and key-value pairs are independent.
+            ("cfg(foo)", Some(false), Some(false)),
+            ("cfg(name)", Some(false), Some(true)),
+            (r#"cfg(name = "a")"#, Some(false), Some(false)),
+            (r#"cfg(name = "")"#, Some(false), Some(false)),
+            // Cargo treats features like other key-value pairs.
+            (r#"cfg(feature = "std")"#, Some(false), Some(true)),
+            (r#"cfg(feature = "alloc")"#, Some(false), Some(false)),
+            (r#"cfg(true = "a")"#, Some(false), Some(true)),
+            ("cfg(true)", Some(true), Some(true)),
+            // The platform's target features are unknown, so the result is only
+            // known if `foo` decides it.
+            (
+                r#"cfg(any(foo = "a", target_feature = "sse"))"#,
+                None,
+                Some(true),
+            ),
+            (
+                r#"cfg(all(foo = "a", target_feature = "sse"))"#,
+                Some(false),
+                None,
+            ),
+        ];
+        for (input, expected_without, expected_with) in cases {
+            let spec = TargetSpec::new(input).expect("spec is valid");
+            assert_eq!(
+                spec.eval(&without_cfgs),
+                expected_without,
+                "`{input}` without cfgs",
+            );
+            assert_eq!(spec.eval(&platform), expected_with, "`{input}` with cfgs");
+        }
     }
 
     #[test]

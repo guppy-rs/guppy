@@ -296,7 +296,7 @@ mod tests {
 
     fn platform(triple: &'static str, flag: Option<&'static str>) -> Arc<Platform> {
         let mut platform = Platform::new(triple, TargetFeatures::Unknown).expect("triple is known");
-        platform.add_flags(flag);
+        platform.add_cfgs(flag.map(|flag| flag.parse().expect("flag is a valid cfg")));
         Arc::new(platform)
     }
 }

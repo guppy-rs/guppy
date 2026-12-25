@@ -2137,7 +2137,7 @@ mod tests {
     use camino::Utf8Path;
     use camino_tempfile::Utf8TempDir;
     use fixtures::json::*;
-    use guppy::MetadataCommand;
+    use guppy::{MetadataCommand, platform::Cfg};
     use std::fs;
 
     #[test]
@@ -3659,13 +3659,20 @@ mod tests {
                         .metadata(package_id)
                         .expect("package is in the graph");
                     Self {
-                        flags: platform.flags().collect(),
+                        flags: platform.cfgs().map(cfg_name).collect(),
                         package: package.name(),
                         target_features: value.target_inner.keys().cloned().collect(),
                         host_features: value.host_inner.keys().cloned().collect(),
                     }
                 })
                 .collect()
+        }
+    }
+
+    fn cfg_name(cfg: &Cfg) -> &str {
+        match cfg {
+            Cfg::Name(name) => name.as_str(),
+            Cfg::KeyValue(pair) => panic!("expected a name, found {pair}"),
         }
     }
 
@@ -3801,7 +3808,7 @@ mod tests {
             .map(|flag| {
                 let mut platform =
                     Platform::new(SHARED_TRIPLE, TargetFeatures::Unknown).expect("triple is known");
-                platform.add_flags(*flag);
+                platform.add_cfgs(flag.map(|flag| flag.parse().expect("flag is a valid cfg")));
                 Arc::new(platform)
             })
             .collect();

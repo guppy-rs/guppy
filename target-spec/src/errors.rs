@@ -243,6 +243,134 @@ impl error::Error for PlainStringParseError {
     }
 }
 
+/// An error returned when parsing or creating a [`Cfg`](crate::Cfg) fails.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CfgError {
+    input: Box<str>,
+    kind: CfgErrorKind,
+}
+
+impl CfgError {
+    pub(crate) fn new(input: impl Into<Box<str>>, kind: CfgErrorKind) -> Self {
+        Self {
+            input: input.into(),
+            kind,
+        }
+    }
+
+    /// Returns the string that was rejected.
+    ///
+    /// For errors produced by [`CfgKeyValue::new`](crate::CfgKeyValue::new),
+    /// this is `key="value"` (with no escapes).
+    pub fn input(&self) -> &str {
+        &self.input
+    }
+
+    /// Returns the reason the input was rejected.
+    pub fn kind(&self) -> &CfgErrorKind {
+        &self.kind
+    }
+}
+
+impl fmt::Display for CfgError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "invalid cfg `{}`: {}", self.input, self.kind)
+    }
+}
+
+impl error::Error for CfgError {}
+
+/// The reason a [`Cfg`](crate::Cfg) was rejected.
+///
+/// A cfg is either a _name_, as in `foo`, or a _key_ and a value, as in
+/// `foo="bar"`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum CfgErrorKind {
+    /// The name or key has a built-in meaning in `cfg()` expressions.
+    ///
+    /// This includes:
+    ///
+    /// * The special names `unix` and `windows`.
+    /// * The constants `true` and `false`.
+    /// * Predicates like `target_os="linux"`, which depend on the
+    ///   target platform.
+    Builtin,
+
+    /// The name or key isn't a plain ASCII identifier.
+    ///
+    /// The name or key must be made up of ASCII letters, digits and
+    /// underscores, and must not be empty or start with a digit. For example,
+    /// these are all errors:
+    ///
+    /// * `test-flag` has a hyphen in it.
+    /// * `--cfg foo` includes the `--cfg` option. Write it as `foo`.
+    InvalidName,
+
+    /// The quotes around the value are missing or in the wrong place.
+    ///
+    /// The part after the `=` must start with a double quote and end with
+    /// another one. For example:
+    ///
+    /// * `foo=bar` doesn't have quotes.
+    /// * `foo="bar` doesn't have a closing quote.
+    InvalidQuoting,
+
+    /// The value contains a double quote or a newline.
+    ///
+    /// rustc on its own accepts such a value, but Cargo fails if `RUSTFLAGS`
+    /// sets one.
+    ///
+    /// In a `Cfg` string, there's no way to escape either of these characters.
+    /// For example, in `foo="a\"b"` the backslash is an ordinary character, so
+    /// the value is `a\"b`, which still contains a quote.
+    ///
+    /// [`CfgKeyValue::new`](crate::CfgKeyValue::new) also returns this error if
+    /// the value passed to it has quotes around it. Pass in `bar` rather
+    /// than `"bar"`.
+    InvalidValue,
+
+    /// The name or key is a reserved word: `_`, `crate`, `self`, `Self` or
+    /// `super`.
+    ///
+    /// Most other Rust keywords are valid. For example, `fn` is valid, although
+    /// in Rust 1.93 and later it has to be written as `--cfg r#fn` on the
+    /// command line.
+    Keyword,
+
+    /// target-spec can't parse a `cfg()` expression that checks for this cfg.
+    ///
+    /// For example, `all` is an operator, as in `cfg(all(unix, foo))`, so
+    /// `cfg(all)` on its own is an error. Cargo does support some edge case
+    /// cfgs that target-spec doesn't, such as plain `target_foo` and
+    /// `unix="foo"`.
+    Unsupported,
+}
+
+impl fmt::Display for CfgErrorKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            CfgErrorKind::Builtin => {
+                f.write_str("this name has a built-in meaning in cfg() expressions")
+            }
+            CfgErrorKind::InvalidName => f.write_str(
+                "a name must be made up of ASCII letters, digits and underscores, \
+                 and must not start with a digit",
+            ),
+            CfgErrorKind::InvalidQuoting => {
+                f.write_str("a value must be in double quotes, as in `foo=\"bar\"`")
+            }
+            CfgErrorKind::InvalidValue => {
+                f.write_str("a value can't contain a double quote or a newline")
+            }
+            CfgErrorKind::Keyword => f.write_str("rustc doesn't allow this keyword as a cfg name"),
+            CfgErrorKind::Unsupported => {
+                f.write_str("target-spec can't parse cfg() expressions that check for this cfg")
+            }
+        }
+    }
+}
+
 /// An error returned while parsing a single target.
 ///
 /// This is produced when both of the following are true:

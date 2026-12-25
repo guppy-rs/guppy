@@ -46,6 +46,17 @@ pub struct PlatformSummary {
     pub target_features: TargetFeaturesSummary,
 
     /// The flags enabled.
+    ///
+    /// Each flag should be a custom cfg in the format described in
+    /// [`Cfg`](crate::Cfg). For example, in TOML:
+    ///
+    /// ```toml
+    /// flags = ['foo', 'foo="bar"']
+    /// ```
+    ///
+    /// [`to_platform`](Self::to_platform) doesn't check this. For example, it
+    /// accepts `test-flag` without an error, even though it can't be matched
+    /// against a `cfg()` expression.
     #[serde(skip_serializing_if = "BTreeSet::is_empty", default)]
     pub flags: BTreeSet<String>,
 }
@@ -103,6 +114,11 @@ impl PlatformSummary {
     }
 
     /// Adds flags for this platform.
+    ///
+    /// Each flag should be a custom cfg, such as `foo` or `foo="bar"`, in the
+    /// format described in [`Cfg`](crate::Cfg). The strings aren't checked. For
+    /// example, adding `foo=bar`, without quotes, doesn't report any errors,
+    /// but doesn't make `cfg(foo = "bar")` true.
     pub fn with_added_flags(mut self, flags: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.flags.extend(flags.into_iter().map(|flag| flag.into()));
         self
@@ -115,12 +131,17 @@ impl PlatformSummary {
             Some(CustomSource::Json(json)) => (Some(json.to_owned()), None),
             Some(CustomSource::Cfg(cfg_text)) => (None, Some(cfg_text.to_owned())),
         };
+        // We use the deprecated `flags` method rather than `cfgs`, so that
+        // invalid flags from a summary aren't lost when it's turned into a
+        // platform and back.
+        #[expect(deprecated)]
+        let flags = platform.flags().map(|flag| flag.to_string()).collect();
         Self {
             triple: platform.triple_str().to_string(),
             custom_json,
             custom_cfg,
             target_features: TargetFeaturesSummary::new(platform.target_features()),
-            flags: platform.flags().map(|flag| flag.to_string()).collect(),
+            flags,
         }
     }
 
@@ -168,6 +189,9 @@ impl PlatformSummary {
             )?
         };
 
+        // We call the deprecated `add_flags` rather than `add_cfgs` so that
+        // summaries with invalid flags, such as `test-flag`, still load.
+        #[expect(deprecated)]
         platform.add_flags(self.flags.iter().cloned());
         Ok(platform)
     }
@@ -625,6 +649,22 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn invalid_flags_are_preserved() {
+        let input = indoc::indoc! {r#"
+            triple = "x86_64-unknown-linux-gnu"
+            target-features = "unknown"
+            flags = ["foo=\"bar\"", "foo=bar", "test-flag", "unix"]
+        "#};
+        let summary: PlatformSummary = toml::from_str(input).expect("summary is valid");
+        let platform = summary.to_platform().expect("platform is known");
+
+        let cfgs: Vec<_> = platform.cfgs().cloned().collect();
+        assert_eq!(cfgs, [r#"foo="bar""#.parse().expect("cfg is valid")]);
+        assert_eq!(platform.to_summary(), summary);
+    }
+
     #[test]
     fn platform_deserialize_errors() {
         #[derive(Debug, Deserialize)]
@@ -774,10 +814,47 @@ mod tests {
 #[cfg(all(test, feature = "proptest1"))]
 mod proptests {
     use super::*;
-    use proptest::prelude::*;
+    use crate::{Cfg, CfgKeyValue, CfgName};
+    use proptest::{
+        collection::{btree_set, vec},
+        prelude::*,
+    };
     use std::collections::HashSet;
 
+    fn name_or_key_value_strategy() -> impl Strategy<Value = Cfg> {
+        let value = prop_oneof!["[a-c]", any::<String>()];
+        prop_oneof![
+            "[a-c]{1,2}".prop_map(|name| Cfg::Name(CfgName::new(name).expect("name is valid"))),
+            ("[a-c]{1,2}", value).prop_filter_map("value is valid", |(key, value)| {
+                CfgKeyValue::new(key, value).ok().map(Cfg::KeyValue)
+            }),
+        ]
+    }
+
     proptest! {
+        #[test]
+        fn summary_roundtrip_with_cfgs(
+            mut platform in Platform::strategy(any::<TargetFeatures>()),
+            cfgs in btree_set(name_or_key_value_strategy(), 0..6),
+            other_flags in vec(any::<String>(), 0..3),
+        ) {
+            platform.add_cfgs(cfgs.iter().cloned());
+            #[expect(deprecated)]
+            platform.add_flags(other_flags);
+
+            let serialized =
+                toml::ser::to_string(&platform.to_summary()).expect("serialization succeeded");
+            let deserialized: PlatformSummary =
+                toml::from_str(&serialized).expect("deserialization succeeded");
+            let platform2 = deserialized
+                .to_platform()
+                .expect("conversion to Platform succeeded");
+
+            prop_assert_eq!(&platform, &platform2);
+            let cfgs2: BTreeSet<_> = platform2.cfgs().cloned().collect();
+            prop_assert!(cfgs.is_subset(&cfgs2), "{:?} is a subset of {:?}", cfgs, cfgs2);
+        }
+
         #[test]
         fn summary_roundtrip(platform in Platform::strategy(any::<TargetFeatures>())) {
             let summary = PlatformSummary::from_platform(&platform);
@@ -789,7 +866,7 @@ mod proptests {
 
             assert_eq!(platform.triple_str(), platform2.triple_str(), "triples match");
             assert_eq!(platform.target_features(), platform2.target_features(), "target features match");
-            assert_eq!(platform.flags().collect::<HashSet<_>>(), platform2.flags().collect::<HashSet<_>>(), "flags match");
+            assert_eq!(platform.cfgs().collect::<HashSet<_>>(), platform2.cfgs().collect::<HashSet<_>>(), "cfgs match");
         }
     }
 }

@@ -1003,3 +1003,42 @@ fn test_platforms_optional_deps_in_cargo_set() {
         "optional windows dep is excluded from Platforms([linux]): {linux_only:?}",
     );
 }
+
+#[test]
+fn test_key_value_cfg_dependency() {
+    // In this fixture, `main` depends on `platdep` and `pmdep` on Unix. Change
+    // that to:
+    //
+    // [target.'cfg(foo = "bar")'.dependencies]
+    // platdep = { path = "../platdep" }
+    // pmdep = { path = "../pmdep" }
+    //
+    // `pmdep` is a proc macro, so it's never built for the target.
+    let json = JsonFixture::metadata_builddep()
+        .json()
+        .replace(r#""cfg(unix)""#, r#""cfg(foo = \"bar\")""#);
+    let graph = PackageGraph::from_json(json).expect("patched metadata is valid");
+    let target_packages = |platform: Platform| {
+        let cargo_set = platforms_cargo_set(
+            &graph,
+            "main",
+            StandardFeatures::None,
+            false,
+            PlatformSpec::from(linux()),
+            PlatformSpec::from(platform),
+        );
+        package_versions(cargo_set.target_features())
+    };
+
+    let without_cfg = target_packages(linux());
+    let mut linux_with_cfg = linux();
+    linux_with_cfg.add_cfgs(["foo=\"bar\"".parse().expect("cfg is valid")]);
+    let with_cfg = target_packages(linux_with_cfg);
+
+    let mut expected = without_cfg.clone();
+    assert!(
+        expected.insert("platdep@0.1.0".to_owned()),
+        "platdep isn't built without the cfg: {without_cfg:?}"
+    );
+    assert_eq!(with_cfg, expected, "platdep is built with the cfg");
+}
