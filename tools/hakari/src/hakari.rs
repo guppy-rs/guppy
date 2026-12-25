@@ -853,11 +853,52 @@ impl<'g> Hakari<'g> {
             // further builds with the given target and host features, and use that to add in any
             // extra features that need to be considered.
             loop {
-                let add_extra = computed_map_build.record_simulated_builds(
+                // With the lines that hakari has added so far, Cargo might
+                // build some dependencies differently, so we simulate the
+                // following further builds:
+                //
+                // * Each of the `single_section_builds` has the lines of one
+                //   section, such as only the top-level `[dependencies]`. Cargo
+                //   never does that, but we need to keep these builds so that
+                //   existing output doesn't change.
+                //
+                // * Each of the `full_platform_builds` has all the lines that
+                //   Cargo sees on a platform, which is close to what Cargo
+                //   does.
+                //
+                // The first simulation will miss some things. For example, we
+                // only simulate the top-level lines on their own with
+                // `InputPlatform::Always` (i.e., platform-specific dependencies
+                // are off). Let's suppose that on Windows, a top-level `tokio`
+                // line causes `windows-sys` to be built in a new way. If there
+                // are no lines for Windows yet, we'd only find that out from a
+                // full platform build.
+                //
+                // In each iteration, we only run the full platform builds if
+                // the single section builds found nothing new. That way, the
+                // full platform builds only change the output if they find
+                // something that the single section builds can't.
+                let mut add_extra = computed_map_build.record_simulated_builds(
                     &builder,
                     &map_build,
                     map_build.single_section_builds(),
                 );
+
+                // With version 1 of the resolver, Cargo turns on the features
+                // listed in every `[target.<triple>]` section, no matter which
+                // platform it's building for. For example, if the Windows
+                // section lists `serde` with `rc`, then `serde` has `rc` on
+                // Linux too. A full platform build only has the lines from one
+                // of those sections, so it would build some dependencies with
+                // fewer features than Cargo does, and hakari would add lines
+                // that aren't needed.
+                if add_extra.is_empty() && !resolver_ignores_platforms(builder.resolver) {
+                    add_extra = computed_map_build.record_simulated_builds(
+                        &builder,
+                        &map_build,
+                        map_build.full_platform_builds(&builder.final_excludes),
+                    );
+                }
 
                 if add_extra.is_empty() {
                     break;
@@ -1236,6 +1277,20 @@ impl<'g, 'b> ComputedMapBuild<'g, 'b> {
     /// which uses `syn` with `full`, and a `[build-dependencies]` line lists
     /// `syn` with `visit`. Cargo builds `syn` once for the host, with both
     /// `full` and `visit`.
+    ///
+    /// This has a known bug: Cargo resolves both kinds of lines together, so we
+    /// miss features that need both of them. For example, say that `x` is built
+    /// on the host, and has these features:
+    ///
+    /// * `p = ["dep:leaf"]`, turned on because of a `[dependencies]` line.
+    /// * `q = ["leaf?/r"]`, turned on because of a `[build-dependencies]` line.
+    ///
+    /// Cargo builds `leaf` with `r`. But we only see `leaf` without `r` in the
+    /// first resolution, and don't see `leaf` at all in the second one. Oops!
+    ///
+    /// As a result, hakari can add a line that isn't needed. This is harmless.
+    /// In theory, it could also miss a line that is needed. To fix this, guppy
+    /// would have to support resolving target and host lines together.
     fn simulate(
         &self,
         builder: &HakariBuilder<'g>,
@@ -1705,9 +1760,12 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
     /// `[target.<triple>]` section along with the top-level one, and
     /// `[dependencies]` along with `[build-dependencies]`. These builds also
     /// include the lines for final excludes, which hakari never writes out.
+    ///
+    /// `full_platform_builds` doesn't have these problems, so we should switch
+    /// to it with a new dep format version.
     fn single_section_builds(&self) -> impl Iterator<Item = SimulatedBuild<'g>> + '_ {
         self.output_map.keys().flat_map(move |&output_key| {
-            let features = self.listed_features(output_key);
+            let features = self.listed_features([output_key], &HashSet::new());
             self.platforms
                 .inputs_for_output(output_key.platform)
                 .into_iter()
@@ -1718,13 +1776,71 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
         })
     }
 
-    /// Returns the features listed so far in the section for `output_key`.
-    fn listed_features(&self, output_key: OutputKey) -> FeatureSet<'g> {
-        let feature_ids = self
-            .output_map
-            .get(&output_key)
+    /// Returns a build for `InputPlatform::Always`, and one for each input
+    /// platform.
+    ///
+    /// Each build has all the lines that Cargo sees together on that platform:
+    /// `[dependencies]` and `[build-dependencies]`, from both the top-level
+    /// section and the platform's `[target.<triple>]` section.
+    ///
+    /// This is the correct set of lines to simulate for versions 2 and 3 of the
+    /// resolver, unlike `single_section_builds`, which is a workaround for
+    /// buggy behavior that shipped in cargo-hakari. With version 1, Cargo also
+    /// uses the features listed in other platforms' sections, so we don't call
+    /// this method.
+    ///
+    /// We return a build even for platforms that don't have a section of their
+    /// own yet, because the top-level lines alone can cause a dependency to be
+    /// built differently there.
+    ///
+    /// We leave out the lines for packages in `final_excludes`, since hakari
+    /// never writes them out. If we included them, hakari could add lines that
+    /// are only needed because of lines which aren't in the output.
+    fn full_platform_builds(
+        &self,
+        final_excludes: &HashSet<&'g PackageId>,
+    ) -> impl Iterator<Item = SimulatedBuild<'g>> {
+        let inputs = std::iter::once(InputPlatform::Always).chain(
+            self.platforms
+                .inputs()
+                .map(|(idx, _)| InputPlatform::Platform(idx)),
+        );
+        inputs.map(move |input| {
+            // For `InputPlatform::Always`, both of these are
+            // `OutputPlatform::Always`. We use a set for deduplication.
+            let sections = BTreeSet::from([
+                OutputPlatform::Always,
+                self.platforms.output_for_input(input),
+            ]);
+            let features = BuildPlatform::VALUES
+                .iter()
+                .map(|&build_platform| {
+                    let output_keys = sections.iter().map(|&platform| OutputKey {
+                        platform,
+                        build_platform,
+                    });
+                    (
+                        build_platform,
+                        self.listed_features(output_keys, final_excludes),
+                    )
+                })
+                .collect();
+            SimulatedBuild { input, features }
+        })
+    }
+
+    /// Returns the features listed so far in the sections for `output_keys`,
+    /// leaving out the packages in `omitted`.
+    fn listed_features(
+        &self,
+        output_keys: impl IntoIterator<Item = OutputKey>,
+        omitted: &HashSet<&'g PackageId>,
+    ) -> FeatureSet<'g> {
+        let feature_ids = output_keys
             .into_iter()
+            .filter_map(|output_key| self.output_map.get(&output_key))
             .flatten()
+            .filter(|(package_id, _)| !omitted.contains(*package_id))
             .flat_map(|(&package_id, (_, features))| {
                 features
                     .iter()
@@ -2877,6 +2993,132 @@ mod tests {
     // --- Top-level lines on configured platforms ---
 
     #[test]
+    fn top_level_lines_simulated_on_platform_without_section() {
+        // * On platforms that aren't Unix:
+        //   * `one` builds `leaf` with `y`, and `two` builds it without `y`, so
+        //     hakari adds `leaf` with `y` to the top-level section.
+        //   * `x` is always built without `p`.
+        // * On Linux:
+        //   * `leaf` is always built with `y`.
+        //   * `x` is always built with `p`.
+        //
+        // At this point, there's no Linux section. But the top-level section
+        // applies to Linux too:
+        //
+        // * Building `one` or `two` builds `x` with `p`, because they ask for it.
+        // * Building the workspace-hack builds `x` without `p`, because only
+        //   `leaf` asks for `x`.
+        //
+        // So hakari must add `x` with `p` to the Linux section. It can only find
+        // that out by simulating the top-level section on Linux.
+        let workspace = top_level_leaf_workspace("cfg(unix)", "", "");
+        workspace.assert_output_verifies(
+            &[None],
+            &[
+                OutputSection {
+                    triple: None,
+                    build_platform: BuildPlatform::Target,
+                    packages: BTreeMap::from([("leaf", BTreeSet::from(["y"]))]),
+                },
+                OutputSection {
+                    triple: Some(SHARED_TRIPLE),
+                    build_platform: BuildPlatform::Target,
+                    packages: BTreeMap::from([("x", BTreeSet::from(["p"]))]),
+                },
+            ],
+        );
+    }
+
+    #[test]
+    fn top_level_lines_simulated_on_platform_with_section() {
+        // This is like `top_level_lines_simulated_on_platform_without_section`,
+        // except on Linux, `one` also builds `z` with `q`, and `two` builds it
+        // without `q`. So hakari adds `z` with `q` to the Linux section.
+        //
+        // The Linux section doesn't build `x` by itself. So hakari can only find
+        // out that `x` must be in it by simulating it together with the top-level
+        // section.
+        let workspace = top_level_leaf_workspace(
+            "cfg(unix)",
+            r#"z = { path = "../../third-party/z", features = ["q"] }"#,
+            r#"z = { path = "../../third-party/z" }"#,
+        );
+        workspace.assert_output_verifies(
+            &[None],
+            &[
+                OutputSection {
+                    triple: None,
+                    build_platform: BuildPlatform::Target,
+                    packages: BTreeMap::from([("leaf", BTreeSet::from(["y"]))]),
+                },
+                OutputSection {
+                    triple: Some(SHARED_TRIPLE),
+                    build_platform: BuildPlatform::Target,
+                    packages: BTreeMap::from([
+                        ("x", BTreeSet::from(["p"])),
+                        ("z", BTreeSet::from(["q"])),
+                    ]),
+                },
+            ],
+        );
+    }
+
+    #[test]
+    fn top_level_and_platform_lines_simulated_together() {
+        // This is like `top_level_lines_simulated_on_platform_without_section`,
+        // except on Linux, `one` also builds `via-p` with `q`, and `two` builds it
+        // without `q`. So hakari adds `via-p` with `q` to the Linux section.
+        //
+        // On Linux, the top-level section by itself builds `x` without `p`. But
+        // `via-p` turns on `p`, so the top-level and Linux sections together build
+        // `x` with `p`. This is the same as `one` and `two`, so `x` doesn't need to
+        // be in the Linux section.
+        let workspace = top_level_leaf_workspace(
+            "cfg(unix)",
+            r#"via-p = { path = "../../third-party/via-p", features = ["q"] }"#,
+            r#"via-p = { path = "../../third-party/via-p" }"#,
+        );
+        workspace.assert_output_verifies(
+            &[None],
+            &[
+                OutputSection {
+                    triple: None,
+                    build_platform: BuildPlatform::Target,
+                    packages: BTreeMap::from([("leaf", BTreeSet::from(["y"]))]),
+                },
+                OutputSection {
+                    triple: Some(SHARED_TRIPLE),
+                    build_platform: BuildPlatform::Target,
+                    packages: BTreeMap::from([("via-p", BTreeSet::from(["q"]))]),
+                },
+            ],
+        );
+    }
+
+    #[test]
+    fn top_level_lines_simulated_with_flags() {
+        // This is like `top_level_lines_simulated_on_platform_without_section`,
+        // except `one` and `two` ask for more features with `my_flag` rather than
+        // on Unix.
+        let workspace = top_level_leaf_workspace("cfg(my_flag)", "", "");
+        workspace.assert_output_verifies(
+            &[Some("my_flag")],
+            &[
+                OutputSection {
+                    triple: None,
+                    build_platform: BuildPlatform::Target,
+                    packages: BTreeMap::from([("leaf", BTreeSet::from(["y"]))]),
+                },
+                OutputSection {
+                    triple: Some(SHARED_TRIPLE),
+                    build_platform: BuildPlatform::Target,
+                    packages: BTreeMap::from([("x", BTreeSet::from(["p"]))]),
+                },
+            ],
+        );
+    }
+
+    #[test]
     fn top_level_lines_simulated_on_each_input_separately() {
         // * Without any flags:
         //   * `one` builds `leaf` with `y`, and `two` builds it without `y`, so
@@ -3133,6 +3375,152 @@ mod tests {
     }
 
     #[test]
+    fn target_and_host_lines_resolved_separately() {
+        // This shows a known bug in hakari, where it adds a line that isn't needed.
+        // For more about the bug, see `ComputedMapBuild::simulate`.
+        //
+        // * On platforms that aren't Unix:
+        //   * `one` builds `on-target` and `on-host` with `y`, and `two` builds them
+        //     without `y`, so hakari adds both of them with `y` to the top-level
+        //     sections: `on-target` for the target, and `on-host` for the host.
+        // * On Linux:
+        //   * `on-target` and `on-host` are always built with `y`.
+        //   * `x` is always built on the host with `p` and `q`, because `on-target`
+        //     asks for `p` and `on-host` asks for `q`.
+        //   * `leaf` is always built on the host with `r`, because `p` turns on
+        //     `leaf`, and `q` turns on its `r` feature.
+        //
+        // With the top-level sections, Cargo builds `leaf` the same way on Linux. So
+        // `leaf` doesn't need to be in the output.
+        //
+        // The bug is that hakari resolves the target and host sections separately:
+        //
+        // * The target's section turns on `x` with `p`, so `leaf` is built without
+        //   `r`.
+        // * The host's section turns on `x` with `q`, so `leaf` isn't built at all.
+        //
+        // In neither case is `leaf` built with `r`, so hakari adds `leaf` with `r`
+        // to the Linux section. This line is redundant but harmless. Once the bug
+        // is fixed, the output should no longer have it.
+        let workspace = TempWorkspace::new(
+            &[
+                (
+                    "leaf",
+                    r#"
+                    [features]
+                    r = []
+                    "#,
+                ),
+                (
+                    "on-host",
+                    r#"
+                    [features]
+                    y = []
+
+                    [target.'cfg(unix)'.dependencies]
+                    x = { path = "../x", features = ["q"] }
+                    "#,
+                ),
+                (
+                    "on-target",
+                    r#"
+                    [features]
+                    y = []
+
+                    [target.'cfg(unix)'.build-dependencies]
+                    x = { path = "../x", features = ["p"] }
+                    "#,
+                ),
+                (
+                    "x",
+                    r#"
+                    [features]
+                    p = ["dep:leaf"]
+                    q = ["leaf?/r"]
+
+                    [dependencies]
+                    leaf = { path = "../leaf", optional = true }
+                    "#,
+                ),
+            ],
+            &[
+                (
+                    "one",
+                    r#"
+                    [dependencies]
+                    on-target = { path = "../../third-party/on-target", features = ["y"] }
+
+                    [build-dependencies]
+                    on-host = { path = "../../third-party/on-host", features = ["y"] }
+                    "#,
+                ),
+                (
+                    "two",
+                    r#"
+                    [dependencies]
+                    on-target = { path = "../../third-party/on-target" }
+
+                    [build-dependencies]
+                    on-host = { path = "../../third-party/on-host" }
+
+                    [target.'cfg(unix)'.dependencies]
+                    on-target = { path = "../../third-party/on-target", features = ["y"] }
+
+                    [target.'cfg(unix)'.build-dependencies]
+                    on-host = { path = "../../third-party/on-host", features = ["y"] }
+                    "#,
+                ),
+            ],
+        );
+        workspace.assert_output_verifies(
+            &[None],
+            &[
+                OutputSection {
+                    triple: None,
+                    build_platform: BuildPlatform::Target,
+                    packages: BTreeMap::from([("on-target", BTreeSet::from(["y"]))]),
+                },
+                OutputSection {
+                    triple: None,
+                    build_platform: BuildPlatform::Host,
+                    packages: BTreeMap::from([("on-host", BTreeSet::from(["y"]))]),
+                },
+                OutputSection {
+                    triple: Some(SHARED_TRIPLE),
+                    build_platform: BuildPlatform::Host,
+                    packages: BTreeMap::from([("leaf", BTreeSet::from(["r"]))]),
+                },
+            ],
+        );
+    }
+
+    #[test]
+    fn final_excludes_not_simulated_on_platform() {
+        // This is like `top_level_lines_simulated_on_platform_without_section`,
+        // except `leaf` is a final exclude, so hakari never writes it out. That
+        // means that on Linux, `x` is always built with `p`, and there's nothing
+        // to unify.
+        let workspace = top_level_leaf_workspace("cfg(unix)", "", "");
+        let graph = workspace.graph();
+        let leaf = graph
+            .packages()
+            .find(|package| package.name() == "leaf")
+            .expect("leaf is in the graph");
+        let mut builder = shared_triple_builder(&graph, &[None]);
+        builder
+            .add_final_excludes([leaf.id()])
+            .expect("leaf is known to the graph");
+
+        let hakari = builder.clone().compute();
+        assert_eq!(OutputSection::all(&hakari), [], "there's nothing to unify");
+        // The workspace-hack is already empty, so there's no need to write it.
+        assert!(
+            builder.verify().is_ok(),
+            "an empty workspace-hack passes verification"
+        );
+    }
+
+    #[test]
     fn final_excludes_simulated_in_single_section() {
         // * `one` builds `leaf` with `y`, and `two` builds it without `y`. `leaf` is
         //   a final exclude, so hakari never writes it out.
@@ -3199,6 +3587,58 @@ mod tests {
                 packages: BTreeMap::from([("x", BTreeSet::from(["p"]))]),
             }],
         );
+    }
+
+    /// Creates a workspace where `one` builds `leaf` with `y`, and `two` builds
+    /// it without `y`.
+    ///
+    /// On platforms that match `target`, both of them build `leaf` with `y`, and
+    /// `x` with `p`. `leaf` always turns on `x` without `p`.
+    ///
+    /// `one_extra` and `two_extra` are more dependencies for `one` and `two` on
+    /// platforms that match `target`.
+    fn top_level_leaf_workspace(target: &str, one_extra: &str, two_extra: &str) -> TempWorkspace {
+        let [one, two] =
+            [(r#"["y"]"#, one_extra), ("[]", two_extra)].map(|(leaf_features, extra)| {
+                format!(
+                    r#"
+                    [dependencies]
+                    leaf = {{ path = "../../third-party/leaf", features = {leaf_features} }}
+
+                    [target.'{target}'.dependencies]
+                    leaf = {{ path = "../../third-party/leaf", features = ["y"] }}
+                    x = {{ path = "../../third-party/x", features = ["p"] }}
+                    {extra}
+                    "#
+                )
+            });
+        TempWorkspace::new(
+            &[
+                (
+                    "leaf",
+                    r#"
+                    [features]
+                    y = []
+
+                    [dependencies]
+                    x = { path = "../x" }
+                    "#,
+                ),
+                (
+                    "via-p",
+                    r#"
+                    [features]
+                    q = []
+
+                    [dependencies]
+                    x = { path = "../x", features = ["p"] }
+                    "#,
+                ),
+                ("x", "[features]\np = []\n"),
+                ("z", "[features]\nq = []\n"),
+            ],
+            &[("one", &one), ("two", &two)],
+        )
     }
 
     /// One dependency section of the generated output.
@@ -3285,7 +3725,7 @@ mod tests {
 
         /// Writes the output to the workspace-hack, and checks that it passes
         /// verification with the platforms in `flags`.
-        fn assert_verifies(&self, flags: &[Option<&'static str>], hakari: &Hakari<'_>) {
+        pub(super) fn assert_verifies(&self, flags: &[Option<&'static str>], hakari: &Hakari<'_>) {
             let toml = hakari
                 .to_toml_string(&HakariOutputOptions::new())
                 .expect("TOML generated");
@@ -3349,10 +3789,10 @@ mod proptests {
         *,
     };
     use proptest::{
-        collection::{btree_set, vec},
+        collection::{btree_map, btree_set, vec},
         option,
         prelude::*,
-        sample::select,
+        sample::{select, subsequence},
     };
 
     const RANDOM_FEATURES: [&str; 4] = ["a", "b", "dep-one", "dep-two"];
@@ -3520,6 +3960,96 @@ mod proptests {
                     }
                 }
             }
+        });
+    }
+
+    /// Returns random dependencies on the packages in `names` for one of the
+    /// `targets`, as sections of a manifest. All of these packages must have
+    /// features `p` and `q`.
+    ///
+    /// A target of `None` means every platform.
+    fn random_dependencies(
+        names: &'static [&'static str],
+        targets: &'static [Option<&'static str>],
+    ) -> impl Strategy<Value = String> {
+        let section = prop_oneof![
+            3 => Just("dependencies"),
+            1 => Just("build-dependencies"),
+        ];
+        let features = subsequence(vec!["p", "q"], 0..=2);
+        btree_map(
+            (select(targets), section, select(names)),
+            features,
+            0..=2 * names.len(),
+        )
+        .prop_map(|deps| {
+            let mut manifest = String::new();
+            for ((target, section, name), features) in deps {
+                let table = match target {
+                    Some(target) => format!("target.'{target}'.{section}"),
+                    None => section.to_owned(),
+                };
+                manifest.push_str(&format!(
+                    "[{table}.{name}]\n\
+                     path = \"../../third-party/{name}\"\n\
+                     features = {features:?}\n",
+                ));
+            }
+            manifest
+        })
+    }
+
+    /// Tests that the output passes verification for random workspaces.
+    #[test]
+    fn random_workspace_output_verifies() {
+        const ANY_TARGET: &[Option<&str>] = &[None, Some("cfg(unix)"), Some("cfg(windows)")];
+        let strategy = (
+            random_dependencies(&["b", "c"], ANY_TARGET),
+            random_dependencies(&["c"], ANY_TARGET),
+            any::<[bool; 3]>(),
+            vec(random_dependencies(&["a", "b", "c"], &[None]), 2..4),
+            // Every member has these dependencies as well. They make it more likely
+            // that a package is built in several ways in general, but only in one
+            // way on Linux. In that case, the top-level section has the package but
+            // the Linux section doesn't.
+            random_dependencies(&["a", "b", "c"], &[Some("cfg(unix)")]),
+        );
+        // Each case runs `cargo metadata` twice, which is slow.
+        proptest!(ProptestConfig::with_cases(128), |(
+            (a_deps, b_deps, proc_macros, member_deps, unix_deps) in strategy
+        )| {
+            let third_party: Vec<_> = ["a", "b", "c"]
+                .into_iter()
+                .zip([a_deps.as_str(), b_deps.as_str(), ""])
+                .zip(proc_macros)
+                .map(|((name, deps), proc_macro)| {
+                    let manifest = format!(
+                        "[lib]\nproc-macro = {proc_macro}\n\
+                         [features]\np = []\nq = []\n\
+                         {deps}"
+                    );
+                    (name, manifest)
+                })
+                .collect();
+            let members: Vec<_> = ["one", "two", "three"]
+                .into_iter()
+                .zip(&member_deps)
+                .map(|(name, deps)| (name, format!("{deps}{unix_deps}")))
+                .collect();
+            let workspace = TempWorkspace::new(
+                &third_party
+                    .iter()
+                    .map(|(name, manifest)| (*name, manifest.as_str()))
+                    .collect::<Vec<_>>(),
+                &members
+                    .iter()
+                    .map(|(name, manifest)| (*name, manifest.as_str()))
+                    .collect::<Vec<_>>(),
+            );
+            let graph = workspace.graph();
+            let flags = &[None];
+            let hakari = shared_triple_builder(&graph, flags).compute();
+            workspace.assert_verifies(flags, &hakari);
         });
     }
 }
