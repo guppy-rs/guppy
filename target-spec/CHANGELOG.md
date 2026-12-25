@@ -20,6 +20,8 @@
 
   This also applies to strings like `foo="bar"` that are passed into `Platform::add_flags`, or are in the `flags` of a `PlatformSummary`.
 
+- `Platform::new_custom_cfg` now sets custom cfgs that are in the `rustc --print=cfg` output. For example, with the output of `rustc --print=cfg --cfg tokio_unstable`, `cfg(tokio_unstable)` now evaluates to true, matching Cargo. Previously, these cfgs were ignored.
+
 - With the `proptest1` feature, `Platform::strategy` and `Platform::filtered_strategy` now only generate flags that can be written in a `cfg()` expression. Previously, they could generate `test-flag` and `flag-test`, which can never match one. These flags are now called `test_flag` and `flag_test`.
 
 ## [3.8.0] - 2026-10-29
