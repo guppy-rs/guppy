@@ -28,6 +28,24 @@ All notable changes to this project will be documented in this file.
 - Errors from parsing `hakari.toml` now point at the line and column of the
   problem.
 
+- `cargo hakari generate` could leave out a feature that was needed, if another
+  feature turned it on only on some platforms.
+
+  For example, `tracing-core` 0.1.32 has an optional `valuable` feature. Its
+  `default` feature turns on `valuable` too, but only if you build with
+  `--cfg tracing_unstable`. If one of your crates asked for `valuable` and
+  another didn't, `cargo hakari` saw that `default` was already listed, and left
+  out `valuable`. Without that flag, Cargo then built `tracing-core` twice, and
+  `cargo hakari verify` failed even if you'd just run `cargo hakari generate`.
+
+  `cargo hakari generate` now lists `valuable` in this case. (This applies to
+  `dep-format-version` 3 and above.)
+
+  After upgrading, you may see new features in your workspace-hack. In rare
+  cases, one of them isn't strictly needed, which is harmless. If your CI runs
+  `cargo hakari generate --diff`, it may fail until you regenerate the
+  workspace-hack.
+
 ## [0.9.39] - 2026-09-19
 
 ### Added
