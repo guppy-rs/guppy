@@ -14,6 +14,8 @@
 
 - Dependencies under custom key-value cfgs, such as `[target.'cfg(foo = "bar")'.dependencies]`, are now enabled when evaluated against specific platforms that have the cfg set. Previously, `cfg(foo = "bar")` was treated as false on every platform.
 
+- `Platform::new_custom_cfg` now sets custom cfgs that are in the `rustc --print=cfg` output, such as `tokio_unstable`. Previously, these cfgs were ignored.
+
 - With `InitialsPlatform::Host`, versions 2 and 3 of the Cargo feature resolver now follow the dev-dependencies of initials if they are included. Previously, `CargoSet` could be missing those dev-dependencies, the features they enable, and any optional dependencies turned on by those features.
 
 - `CargoSet` no longer follows the dev-dependencies of build dependencies and proc macros that aren't initials.

@@ -146,6 +146,10 @@ impl Platform {
 
     /// Creates a new custom `Platform` from the given triple,
     /// `rustc --print=cfg` output, and target features.
+    ///
+    /// Custom cfgs in `cfg_text` are set on the platform. For example, if
+    /// `cfg_text` is the output of `rustc --print=cfg --cfg tokio_unstable`,
+    /// then `cfg(tokio_unstable)` evaluates to true.
     #[cfg(feature = "custom-cfg")]
     pub fn new_custom_cfg(
         triple_str: impl Into<Cow<'static, str>>,
@@ -154,12 +158,12 @@ impl Platform {
     ) -> Result<Self, Error> {
         let triple =
             Triple::new_custom_cfg(triple_str, cfg_text).map_err(Error::CustomPlatformCreate)?;
-        Ok(Self {
-            triple,
-            target_features,
-            cfgs: BTreeSet::new(),
-            flags: BTreeSet::new(),
-        })
+        let mut platform = Self::from_triple(triple, target_features);
+        // Built-in cfgs such as `unix` and `target_os="linux"` aren't valid
+        // `Cfg`s, so this skips them. The triple already has the information
+        // from those.
+        platform.add_cfgs(cfg_text.lines().filter_map(|line| line.parse().ok()));
+        Ok(platform)
     }
 
     /// Adds custom cfgs, such as `tokio_unstable`, to this platform.
@@ -586,6 +590,30 @@ mod custom_cfg_tests {
             "All matches any feature",
         );
         assert_eq!(*platform.target_features(), TargetFeatures::All);
+    }
+
+    #[test]
+    fn new_custom_cfg_sets_custom_cfgs() {
+        let cfg_text =
+            format!("debug_assertions\nfoo=\"a\"\nfoo=\"b\"\n{LINUX_CFG}tokio_unstable\nunix\n");
+        let platform =
+            Platform::new_custom_cfg("my-custom-linux", &cfg_text, TargetFeatures::Unknown)
+                .expect("parsed successfully");
+
+        let cfgs: Vec<_> = platform.cfgs().map(|cfg| cfg.to_string()).collect();
+        assert_eq!(cfgs, ["tokio_unstable", r#"foo="a""#, r#"foo="b""#]);
+
+        let cases = [
+            ("cfg(tokio_unstable)", true),
+            (r#"cfg(foo = "b")"#, true),
+            (r#"cfg(foo = "c")"#, false),
+            ("cfg(unix)", true),
+            (r#"cfg(target_os = "linux")"#, true),
+        ];
+        for (input, expected) in cases {
+            let spec = TargetSpecExpression::new(input).expect("valid expression");
+            assert_eq!(spec.eval(&platform), Some(expected), "for {input}");
+        }
     }
 
     #[test]

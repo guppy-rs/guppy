@@ -9,7 +9,7 @@
 //! - A key-value pair: `key="value"`
 //! - A bare flag: `unix`, `debug_assertions`
 //!
-//! Bare flags fall into two categories:
+//! Bare flags fall into three categories:
 //!
 //! - Family aliases like `unix` and `windows`, which are
 //!   redundant with `target_family="unix"` /
@@ -19,8 +19,11 @@
 //! - Build configuration flags like `debug_assertions`, which
 //!   describe the build profile rather than the target
 //!   platform.
+//! - Custom cfgs like `tokio_unstable`, which are set with `--cfg`.
 //!
-//! Both categories are skipped during parsing.
+//! The parser in this module skips all of these, as well as custom key-value
+//! pairs like `foo="bar"`. `Platform::new_custom_cfg` handles custom cfgs
+//! separately, because they're part of the platform and not of the triple.
 
 use crate::errors::CustomTripleCreateError;
 use cfg_expr::targets::{
