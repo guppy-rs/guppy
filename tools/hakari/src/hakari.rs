@@ -11,7 +11,7 @@ use crate::{
 };
 use debug_ignore::DebugIgnore;
 use guppy::{
-    PackageId,
+    DependencyKind, PackageId,
     errors::TargetSpecError,
     graph::{
         DependencyDirection, PackageGraph, PackageMetadata,
@@ -1843,11 +1843,7 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
             };
 
             if self.builder.dep_format_version >= DepFormatVersion::V3 {
-                let section_platforms = SectionPlatforms::new(
-                    always_key,
-                    &self.builder.platforms,
-                    self.builder.resolver,
-                );
+                let section_platforms = SectionPlatforms::new(always_key, self.builder);
                 Self::filter_root_features(
                     &mut always_map,
                     &section_platforms,
@@ -1861,8 +1857,7 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
                     continue;
                 }
                 if self.builder.dep_format_version >= DepFormatVersion::V3 {
-                    let section_platforms =
-                        SectionPlatforms::new(*key, &self.builder.platforms, self.builder.resolver);
+                    let section_platforms = SectionPlatforms::new(*key, self.builder);
                     Self::filter_root_features(
                         inner_map,
                         &section_platforms,
@@ -1988,33 +1983,49 @@ struct SimulatedBuild<'g> {
 
 /// The platforms that a section of the output applies to.
 #[derive(Clone, Debug)]
-struct SectionPlatforms {
-    /// The platforms to evaluate a package's platform-specific
-    /// dependencies against.
+struct SectionPlatforms<'b> {
+    /// `Target` if this is a `[dependencies]` section, and `Host` if it's a
+    /// `[build-dependencies]` section.
+    build_platform: BuildPlatform,
+    /// The target and host platforms of each build that this section applies
+    /// to.
+    ///
+    /// With version 1 of the resolver, there's one entry that matches every
+    /// platform.
     ///
     /// This is a list rather than one `PlatformSpec::Platforms`, because that
     /// variant checks whether a dependency is enabled on any of its platforms.
     /// A feature can only be removed if it's turned on for every platform.
-    platform_specs: Vec<PlatformSpec>,
+    cargo_options: Vec<CargoOptions<'b>>,
 }
 
-impl SectionPlatforms {
-    fn new(output_key: OutputKey, platforms: &PlatformMap, resolver: CargoResolverVersion) -> Self {
-        if resolver_ignores_platforms(resolver) {
+impl<'b> SectionPlatforms<'b> {
+    fn new(output_key: OutputKey, builder: &'b HakariBuilder<'_>) -> Self {
+        let OutputKey {
+            platform,
+            build_platform,
+        } = output_key;
+        let cargo_options = if resolver_ignores_platforms(builder.resolver) {
             // Version 1 of the resolver turns on features through
             // platform-specific dependencies, even on platforms where those
             // dependencies aren't built.
-            return Self {
-                platform_specs: vec![PlatformSpec::Any],
-            };
+            let mut cargo_options = CargoOptions::new();
+            cargo_options
+                .set_resolver(builder.resolver)
+                .set_platform(PlatformSpec::Any);
+            vec![cargo_options]
+        } else {
+            builder
+                .platforms
+                .inputs_for_output(platform)
+                .into_iter()
+                .map(|input| builder.make_cargo_options(input))
+                .collect()
+        };
+        Self {
+            build_platform,
+            cargo_options,
         }
-
-        let platform_specs = platforms
-            .inputs_for_output(output_key.platform)
-            .into_iter()
-            .map(|input| platforms.platform_spec(input))
-            .collect();
-        Self { platform_specs }
     }
 
     /// Returns true if asking for only the features in `listed` turns on
@@ -2026,18 +2037,23 @@ impl SectionPlatforms {
         feature: &'g str,
     ) -> bool {
         let feature_id = FeatureId::named(package.id(), feature);
-        self.platform_specs.iter().all(|platform_spec| {
-            Self::turned_on(package, listed, platform_spec)
+        self.cargo_options.iter().all(|cargo_options| {
+            self.turned_on(package, listed, cargo_options)
                 .contains(feature_id)
                 .expect("feature is known to the graph")
         })
     }
 
     fn turned_on<'g>(
+        &self,
         package: &PackageMetadata<'g>,
         listed: &BTreeSet<&'g str>,
-        platform_spec: &PlatformSpec,
+        cargo_options: &CargoOptions<'_>,
     ) -> FeatureSet<'g> {
+        let normal_dep_platform =
+            cargo_options.platform_for(self.build_platform, DependencyKind::Normal);
+        let build_dep_platform =
+            cargo_options.platform_for(self.build_platform, DependencyKind::Build);
         let listed_ids = listed
             .iter()
             .map(|feature| FeatureId::named(package.id(), feature));
@@ -2051,9 +2067,11 @@ impl SectionPlatforms {
                 // The feature might be off in that case, so only `Enabled`
                 // counts as turning it on.
                 link.to().package_id() == package.id()
-                    && [link.normal(), link.build()]
-                        .iter()
-                        .any(|status| status.enabled_on(platform_spec) == EnabledTernary::Enabled)
+                    && [
+                        link.normal().enabled_on(normal_dep_platform),
+                        link.build().enabled_on(build_dep_platform),
+                    ]
+                    .contains(&EnabledTernary::Enabled)
             })
     }
 }
@@ -3882,7 +3900,9 @@ mod proptests {
             let graph = workspace.graph();
             let package = graph.workspace().member_by_name("x").expect("x is a member");
             for (asked_for, flags, resolver) in lines {
-                let platforms = shared_triple_builder(&graph, &flags).platforms;
+                let mut builder = shared_triple_builder(&graph, &flags);
+                builder.set_resolver(resolver);
+                let platforms = &builder.platforms;
 
                 // Asks guppy's Cargo simulation which of the package's features are on.
                 let turned_on = |features: &BTreeSet<&str>, platform_spec: &PlatformSpec| {
@@ -3921,7 +3941,7 @@ mod proptests {
                         platform,
                         build_platform: BuildPlatform::Target,
                     };
-                    let section_platforms = SectionPlatforms::new(output_key, &platforms, resolver);
+                    let section_platforms = SectionPlatforms::new(output_key, &builder);
 
                     // Lines come from simulated builds, so before filtering, they have
                     // every feature that they turn on.
