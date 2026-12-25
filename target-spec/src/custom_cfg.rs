@@ -23,7 +23,8 @@
 //!
 //! The parser in this module skips all of these, as well as custom key-value
 //! pairs like `foo="bar"`. `Platform::new_custom_cfg` handles custom cfgs
-//! separately, because they're part of the platform and not of the triple.
+//! and `debug_assertions` separately, because they're part of the platform and
+//! not of the triple.
 
 use crate::errors::CustomTripleCreateError;
 use cfg_expr::targets::{

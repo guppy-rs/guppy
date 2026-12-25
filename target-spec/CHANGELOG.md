@@ -7,6 +7,7 @@
 
 - `Cfg`, a type for custom cfgs such as the ones set with `RUSTFLAGS='--cfg foo="bar"'`. A `Cfg` is either a name (`CfgName`) or a key-value pair (`CfgKeyValue`), and can be parsed from a string. For example, `tokio_unstable` and `foo="bar"` are valid, but `unix` (which has a built-in meaning) and `test-flag` (which isn't a valid name) return a `CfgError`, with the reason as a `CfgErrorKind`.
 - `Platform::add_cfgs`, `Platform::cfgs` and `Platform::has_cfg`, to set and read the custom cfgs on a platform.
+- `Platform::set_debug_assertions` and `Platform::debug_assertions`, to set and read whether `cfg(debug_assertions)` evaluates to true. With the `summaries` feature, `PlatformSummary` also has a `debug_assertions` field.
 
 ### Changed
 
@@ -21,6 +22,10 @@
   This also applies to strings like `foo="bar"` that are passed into `Platform::add_flags`, or are in the `flags` of a `PlatformSummary`.
 
 - `Platform::new_custom_cfg` now sets custom cfgs that are in the `rustc --print=cfg` output. For example, with the output of `rustc --print=cfg --cfg tokio_unstable`, `cfg(tokio_unstable)` now evaluates to true, matching Cargo. Previously, these cfgs were ignored.
+
+- `cfg(debug_assertions)` now evaluates to true by default, matching Cargo. Previously, it always evaluated to false.
+
+  Cargo doesn't look at the profile while it's working out which dependencies to build, so this is true even for release builds. If you turn off debug assertions through `RUSTFLAGS`, for example with `-C opt-level=3`, call `Platform::set_debug_assertions(false)`. `Platform::new_custom_cfg` reads this from the `rustc --print=cfg` output instead.
 
 - With the `proptest1` feature, `Platform::strategy` and `Platform::filtered_strategy` now only generate flags that can be written in a `cfg()` expression. Previously, they could generate `test-flag` and `flag-test`, which can never match one. These flags are now called `test_flag` and `flag_test`.
 

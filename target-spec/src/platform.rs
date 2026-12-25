@@ -40,6 +40,7 @@ pub struct Platform {
     // that aren't valid cfgs. When we get rid of `add_flags` we can also remove
     // this field.
     flags: BTreeSet<Cow<'static, str>>,
+    debug_assertions: bool,
 }
 
 impl Platform {
@@ -115,6 +116,7 @@ impl Platform {
             target_features,
             cfgs: BTreeSet::new(),
             flags: BTreeSet::new(),
+            debug_assertions: true,
         })
     }
 
@@ -125,6 +127,7 @@ impl Platform {
             target_features,
             cfgs: BTreeSet::new(),
             flags: BTreeSet::new(),
+            debug_assertions: true,
         }
     }
 
@@ -141,6 +144,7 @@ impl Platform {
             target_features,
             cfgs: BTreeSet::new(),
             flags: BTreeSet::new(),
+            debug_assertions: true,
         })
     }
 
@@ -150,6 +154,9 @@ impl Platform {
     /// Custom cfgs in `cfg_text` are set on the platform. For example, if
     /// `cfg_text` is the output of `rustc --print=cfg --cfg tokio_unstable`,
     /// then `cfg(tokio_unstable)` evaluates to true.
+    ///
+    /// Similarly, `cfg(debug_assertions)` evaluates to true if `cfg_text` has
+    /// `debug_assertions` in it, and to false if it doesn't.
     #[cfg(feature = "custom-cfg")]
     pub fn new_custom_cfg(
         triple_str: impl Into<Cow<'static, str>>,
@@ -160,9 +167,10 @@ impl Platform {
             Triple::new_custom_cfg(triple_str, cfg_text).map_err(Error::CustomPlatformCreate)?;
         let mut platform = Self::from_triple(triple, target_features);
         // Built-in cfgs such as `unix` and `target_os="linux"` aren't valid
-        // `Cfg`s, so this skips them. The triple already has the information
-        // from those.
+        // `Cfg`s, so this skips them. The triple has the ones that describe the
+        // target.
         platform.add_cfgs(cfg_text.lines().filter_map(|line| line.parse().ok()));
+        platform.set_debug_assertions(has_debug_assertions(cfg_text));
         Ok(platform)
     }
 
@@ -223,6 +231,19 @@ impl Platform {
         }
     }
 
+    /// Sets whether `cfg(debug_assertions)` evaluates to true on this platform.
+    ///
+    /// This is true by default, even for release builds. That's because Cargo
+    /// doesn't look at the profile while it's working out which dependencies to
+    /// build. It only looks at rustc's defaults and at `RUSTFLAGS`.
+    ///
+    /// Set this to false if debug assertions are turned off via `RUSTFLAGS`,
+    /// for example with `-C debug-assertions=off` or `-C opt-level=3`. (This is
+    /// an edge case that you're unlikely to hit.)
+    pub fn set_debug_assertions(&mut self, debug_assertions: bool) {
+        self.debug_assertions = debug_assertions;
+    }
+
     /// Returns the target triple string for this platform.
     pub fn triple_str(&self) -> &str {
         self.triple.as_str()
@@ -243,6 +264,14 @@ impl Platform {
     /// is set, this returns false for `foo`.
     pub fn has_cfg(&self, cfg: &Cfg) -> bool {
         self.cfgs.contains(cfg)
+    }
+
+    /// Returns true if `cfg(debug_assertions)` evaluates to true on this
+    /// platform.
+    ///
+    /// For more, see [`set_debug_assertions`](Self::set_debug_assertions).
+    pub fn debug_assertions(&self) -> bool {
+        self.debug_assertions
     }
 
     /// Returns the set of flags enabled for this platform.
@@ -360,6 +389,15 @@ impl Platform {
     pub fn target_features(&self) -> &TargetFeatures {
         &self.target_features
     }
+}
+
+/// Returns true if this `rustc --print=cfg` output has debug assertions turned
+/// on.
+#[cfg(any(feature = "custom-cfg", feature = "summaries"))]
+pub(crate) fn has_debug_assertions(cfg_text: &str) -> bool {
+    cfg_text
+        .lines()
+        .any(|line| line.trim_ascii() == "debug_assertions")
 }
 
 /// A set of target features to match.
@@ -590,6 +628,18 @@ mod custom_cfg_tests {
             "All matches any feature",
         );
         assert_eq!(*platform.target_features(), TargetFeatures::All);
+    }
+
+    #[test]
+    fn new_custom_cfg_reads_debug_assertions() {
+        let with_debug_assertions = format!("debug_assertions\n{LINUX_CFG}");
+        let cases = [(with_debug_assertions.as_str(), true), (LINUX_CFG, false)];
+        for (cfg_text, expected) in cases {
+            let platform =
+                Platform::new_custom_cfg("my-custom-linux", cfg_text, TargetFeatures::Unknown)
+                    .expect("parsed successfully");
+            assert_eq!(platform.debug_assertions(), expected, "for:\n{cfg_text}");
+        }
     }
 
     #[test]

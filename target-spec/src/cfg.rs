@@ -23,8 +23,9 @@ use std::{fmt, str::FromStr};
 /// RUSTFLAGS='--cfg tokio_unstable' cargo build
 /// ```
 ///
-/// A new [`Platform`](crate::Platform) doesn't have any cfgs set. To set them
-/// on a platform, use [`Platform::add_cfgs`](crate::Platform::add_cfgs).
+/// A [`Platform`](crate::Platform) created from a triple doesn't have any
+/// custom cfgs set. To set them on a platform, use
+/// [`Platform::add_cfgs`](crate::Platform::add_cfgs).
 ///
 /// ## String format
 ///
