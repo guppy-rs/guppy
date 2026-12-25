@@ -24,12 +24,12 @@ flags = ['bar', 'cargo_web']
 [[metadata.target-platform]]
 triple = 'x86_64-unknown-freebsd'
 target-features = 'unknown'
-flags = ['flag-test']
+flags = ['flag_test']
 
 [[metadata.target-platform]]
 triple = 'x86_64-unknown-linux-musl'
 target-features = ['fma', 'sha']
-flags = ['flag-test', 'foo']
+flags = ['flag_test', 'foo']
 [[metadata.omitted-packages.ids]]
 name = 'self-dev-cycle-base'
 version = '0.1.0'

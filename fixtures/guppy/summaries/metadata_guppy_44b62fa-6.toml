@@ -10,7 +10,7 @@ host-platform = []
 [metadata.target-platform]
 triple = 'riscv32imafc-unknown-none-elf'
 target-features = ['avx2', 'sse4.2', 'ssse3', 'xsaves']
-flags = ['flag-test']
+flags = ['flag_test']
 [[metadata.omitted-packages.ids]]
 name = 'fixtures'
 version = '0.1.0'

@@ -20,7 +20,7 @@ flags = ['bar', 'foo']
 [[metadata.host-platform]]
 triple = 's390x-unknown-none-softfloat'
 target-features = ['bmi1', 'bmi2']
-flags = ['flag-test', 'test-flag']
+flags = ['flag_test', 'test_flag']
 
 [[host-package]]
 name = 'build-user'

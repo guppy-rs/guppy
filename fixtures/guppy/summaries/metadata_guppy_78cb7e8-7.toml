@@ -16,7 +16,7 @@ target-features = 'all'
 [[metadata.target-platform]]
 triple = 'x86_64-unknown-managarm-mlibc'
 target-features = ['avx', 'sse2', 'xsave', 'xsaveopt']
-flags = ['flag-test', 'foo']
+flags = ['flag_test', 'foo']
 
 [[metadata.target-platform]]
 triple = 'sparc64-unknown-linux-gnu'

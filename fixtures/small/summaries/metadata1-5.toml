@@ -9,7 +9,7 @@ initials-platform = 'host'
 [metadata.host-platform]
 triple = 'x86_64-apple-watchos-sim'
 target-features = ['avx2', 'sse4.1', 'xsavec', 'xsaveopt']
-flags = ['test-flag']
+flags = ['test_flag']
 
 [metadata.target-platform]
 spec = 'always'

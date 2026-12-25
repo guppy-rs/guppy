@@ -9,7 +9,7 @@ initials-platform = 'standard'
 [metadata.host-platform]
 triple = 'wasm32-unknown-unknown'
 target-features = ['sse', 'xsavec']
-flags = ['cargo_web', 'test-flag']
+flags = ['cargo_web', 'test_flag']
 
 [metadata.target-platform]
 spec = 'any'

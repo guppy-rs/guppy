@@ -10,7 +10,7 @@ host-platform = []
 [[metadata.target-platform]]
 triple = 'i686-wrs-vxworks'
 target-features = 'unknown'
-flags = ['bar', 'test-flag']
+flags = ['bar', 'test_flag']
 
 [[metadata.target-platform]]
 triple = 'aarch64-oe-linux-gnu'

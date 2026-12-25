@@ -9,7 +9,7 @@ initials-platform = 'proc-macros-on-target'
 [[metadata.host-platform]]
 triple = 'armv7s-apple-ios'
 target-features = 'unknown'
-flags = ['bar', 'test-flag']
+flags = ['bar', 'test_flag']
 
 [[metadata.host-platform]]
 triple = 'aarch64-unknown-linux-gnu'

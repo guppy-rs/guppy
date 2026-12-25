@@ -12,7 +12,7 @@ spec = 'any'
 [metadata.target-platform]
 triple = 'thumbv7a-pc-windows-msvc'
 target-features = 'all'
-flags = ['cargo_web', 'test-flag']
+flags = ['cargo_web', 'test_flag']
 [[metadata.omitted-packages.ids]]
 name = 'rustc-workspace-hack'
 version = '1.0.0'

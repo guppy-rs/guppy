@@ -10,7 +10,7 @@ target-platform = []
 [metadata.host-platform]
 triple = 'thumbv8m.main-nuttx-eabihf'
 target-features = ['aes', 'fma', 'sse2', 'xsave', 'xsavec']
-flags = ['test-flag']
+flags = ['test_flag']
 [[metadata.omitted-packages.ids]]
 name = 'syn'
 version = '1.0.80'

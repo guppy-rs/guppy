@@ -9,7 +9,7 @@ initials-platform = 'proc-macros-on-target'
 [[metadata.host-platform]]
 triple = 'x86_64-pc-windows-gnu'
 target-features = 'unknown'
-flags = ['cargo_web', 'flag-test']
+flags = ['cargo_web', 'flag_test']
 
 [[metadata.host-platform]]
 triple = 'sparc-unknown-linux-gnu'
@@ -23,7 +23,7 @@ flags = ['bar', 'foo']
 [metadata.target-platform]
 triple = 'mipsisa64r6-unknown-linux-gnuabi64'
 target-features = 'all'
-flags = ['bar', 'flag-test']
+flags = ['bar', 'flag_test']
 [[metadata.omitted-packages.ids]]
 name = 'mach'
 version = '0.2.3'

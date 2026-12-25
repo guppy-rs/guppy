@@ -18,7 +18,7 @@ target-features = 'all'
 [[metadata.host-platform]]
 triple = 'i686-unknown-helenos'
 target-features = ['avx2', 'ssse3']
-flags = ['bar', 'flag-test']
+flags = ['bar', 'flag_test']
 
 [[metadata.target-platform]]
 triple = 'armv7r-none-eabihf'
@@ -33,7 +33,7 @@ flags = ['abc', 'foo']
 [[metadata.target-platform]]
 triple = 'riscv64gc-unknown-managarm-mlibc'
 target-features = ['avx', 'sha']
-flags = ['abc', 'test-flag']
+flags = ['abc', 'test_flag']
 
 [[target-package]]
 name = 'fixture-manager'

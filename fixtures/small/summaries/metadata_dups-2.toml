@@ -12,7 +12,7 @@ spec = 'always'
 [metadata.target-platform]
 triple = 'armv5te-unknown-linux-gnueabi'
 target-features = 'all'
-flags = ['flag-test']
+flags = ['flag_test']
 [[metadata.omitted-packages.ids]]
 name = 'lazy_static'
 version = '0.2.11'

@@ -12,7 +12,7 @@ spec = 'any'
 [[metadata.target-platform]]
 triple = 'hexagon-unknown-none-elf'
 target-features = 'unknown'
-flags = ['flag-test']
+flags = ['flag_test']
 
 [[metadata.target-platform]]
 triple = 'i686-unknown-helenos'

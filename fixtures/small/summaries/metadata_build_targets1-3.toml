@@ -19,7 +19,7 @@ flags = ['abc', 'foo']
 [[metadata.target-platform]]
 triple = 'i586-unknown-redox'
 target-features = 'all'
-flags = ['foo', 'test-flag']
+flags = ['foo', 'test_flag']
 
 [[metadata.target-platform]]
 triple = 'armv7-unknown-linux-ohos'

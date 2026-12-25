@@ -12,7 +12,7 @@ spec = 'always'
 [[metadata.target-platform]]
 triple = 's390x-unknown-linux-musl'
 target-features = ['avx', 'avx2', 'bmi2', 'xsavec']
-flags = ['test-flag']
+flags = ['test_flag']
 
 [[metadata.target-platform]]
 triple = 'thumbv7em-none-eabi'

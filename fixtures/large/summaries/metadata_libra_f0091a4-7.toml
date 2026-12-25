@@ -9,12 +9,12 @@ initials-platform = 'standard'
 [metadata.host-platform]
 triple = 'i586-unknown-linux-musl'
 target-features = 'unknown'
-flags = ['flag-test']
+flags = ['flag_test']
 
 [[metadata.target-platform]]
 triple = 'armv7r-none-eabihf'
 target-features = ['sse4.2']
-flags = ['cargo_web', 'test-flag']
+flags = ['cargo_web', 'test_flag']
 
 [[metadata.target-platform]]
 triple = 'armv5te-unknown-linux-gnueabi'
@@ -23,7 +23,7 @@ target-features = ['sse2']
 [[metadata.target-platform]]
 triple = 'riscv32imac-unknown-xous-elf'
 target-features = 'unknown'
-flags = ['cargo_web', 'test-flag']
+flags = ['cargo_web', 'test_flag']
 [[metadata.omitted-packages.ids]]
 name = 'bitflags'
 version = '1.2.1'

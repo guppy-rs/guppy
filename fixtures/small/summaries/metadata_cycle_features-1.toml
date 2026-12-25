@@ -26,7 +26,7 @@ target-features = 'unknown'
 [[metadata.target-platform]]
 triple = 'xtensa-esp32s2-espidf'
 target-features = 'all'
-flags = ['flag-test']
+flags = ['flag_test']
 [[metadata.omitted-packages.ids]]
 name = 'testcycles-base'
 version = '0.1.0'

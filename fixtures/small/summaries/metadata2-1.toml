@@ -13,7 +13,7 @@ target-features = ['avx', 'avx2', 'sha', 'sse3', 'sse4.1', 'ssse3', 'xsaveopt']
 [[metadata.host-platform]]
 triple = 'i686-unknown-openbsd'
 target-features = 'unknown'
-flags = ['foo', 'test-flag']
+flags = ['foo', 'test_flag']
 
 [[metadata.host-platform]]
 triple = 'x86_64-apple-ios'
@@ -22,12 +22,12 @@ target-features = 'unknown'
 [[metadata.target-platform]]
 triple = 'x86_64-apple-darwin'
 target-features = ['xsaveopt']
-flags = ['foo', 'test-flag']
+flags = ['foo', 'test_flag']
 
 [[metadata.target-platform]]
 triple = 'riscv32ima-unknown-none-elf'
 target-features = ['avx', 'avx2', 'rdrand', 'sha', 'sse4.2', 'xsaveopt']
-flags = ['test-flag']
+flags = ['test_flag']
 
 [[metadata.target-platform]]
 triple = 'i686-unknown-netbsd'

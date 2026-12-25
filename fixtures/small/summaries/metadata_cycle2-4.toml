@@ -14,7 +14,7 @@ target-features = 'unknown'
 [[metadata.target-platform]]
 triple = 'riscv64im-unknown-none-elf'
 target-features = ['sse4.2']
-flags = ['flag-test']
+flags = ['flag_test']
 
 [[metadata.target-platform]]
 triple = 'thumbv7em-none-eabihf'

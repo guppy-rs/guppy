@@ -19,7 +19,7 @@ flags = ['cargo_web']
 [[metadata.target-platform]]
 triple = 'powerpc64le-unknown-linux-gnu'
 target-features = 'all'
-flags = ['flag-test']
+flags = ['flag_test']
 
 [[metadata.target-platform]]
 triple = 'mips64el-unknown-linux-muslabi64'

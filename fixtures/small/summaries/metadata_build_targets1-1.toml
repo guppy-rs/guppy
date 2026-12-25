@@ -21,7 +21,7 @@ flags = ['bar']
 [[metadata.target-platform]]
 triple = 'mips-unknown-linux-uclibc'
 target-features = ['bmi1', 'bmi2', 'sha', 'sse3', 'sse4.1', 'xsave']
-flags = ['flag-test', 'foo']
+flags = ['flag_test', 'foo']
 [[metadata.omitted-packages.ids]]
 name = 'testcrate'
 version = '0.1.0'

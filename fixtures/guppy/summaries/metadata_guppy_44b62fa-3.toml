@@ -17,7 +17,7 @@ flags = ['bar', 'foo']
 [[metadata.target-platform]]
 triple = 'x86_64-unknown-openbsd'
 target-features = 'unknown'
-flags = ['foo', 'test-flag']
+flags = ['foo', 'test_flag']
 [[metadata.omitted-packages.ids]]
 name = 'guppy-benchmarks'
 version = '0.1.0'

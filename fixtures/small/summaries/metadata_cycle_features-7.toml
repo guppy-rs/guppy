@@ -9,7 +9,7 @@ initials-platform = 'host'
 [[metadata.host-platform]]
 triple = 'powerpc64le-unknown-linux-gnu'
 target-features = 'unknown'
-flags = ['flag-test']
+flags = ['flag_test']
 
 [[metadata.host-platform]]
 triple = 'nvptx64-nvidia-cuda'

@@ -15,7 +15,7 @@ flags = ['bar']
 [[metadata.host-platform]]
 triple = 'i686-win7-windows-msvc'
 target-features = []
-flags = ['test-flag']
+flags = ['test_flag']
 [[metadata.omitted-packages.ids]]
 name = 'hrd-leaf'
 version = '0.1.0'

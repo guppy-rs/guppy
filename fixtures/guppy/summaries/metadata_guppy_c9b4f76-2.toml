@@ -14,7 +14,7 @@ flags = ['abc']
 [[metadata.host-platform]]
 triple = 'armv6k-nintendo-3ds'
 target-features = ['sse', 'sse3', 'sse4.1', 'xsave']
-flags = ['flag-test', 'test-flag']
+flags = ['flag_test', 'test_flag']
 
 [metadata.target-platform]
 spec = 'any'

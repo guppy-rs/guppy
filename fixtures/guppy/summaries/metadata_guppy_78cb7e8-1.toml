@@ -13,7 +13,7 @@ target-features = 'unknown'
 [metadata.target-platform]
 triple = 'mipsel-mti-none-elf'
 target-features = ['sse4.2']
-flags = ['test-flag']
+flags = ['test_flag']
 [[metadata.omitted-packages.ids]]
 name = 'maybe-uninit'
 version = '2.0.0'

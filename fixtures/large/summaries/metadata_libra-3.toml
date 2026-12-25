@@ -13,17 +13,17 @@ target-features = []
 [[metadata.host-platform]]
 triple = 's390x-unknown-linux-musl'
 target-features = 'all'
-flags = ['flag-test', 'test-flag']
+flags = ['flag_test', 'test_flag']
 
 [[metadata.host-platform]]
 triple = 'loongarch64-unknown-none-softfloat'
 target-features = 'unknown'
-flags = ['flag-test']
+flags = ['flag_test']
 
 [[metadata.target-platform]]
 triple = 'thumbv8m.main-none-eabi'
 target-features = 'all'
-flags = ['bar', 'flag-test']
+flags = ['bar', 'flag_test']
 
 [[metadata.target-platform]]
 triple = 'mipsel-unknown-linux-uclibc'

@@ -13,7 +13,7 @@ target-features = []
 [[metadata.host-platform]]
 triple = 'thumbv7a-none-eabihf'
 target-features = 'unknown'
-flags = ['flag-test']
+flags = ['flag_test']
 
 [[metadata.host-platform]]
 triple = 'loongarch64-unknown-none'

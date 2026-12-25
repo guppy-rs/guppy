@@ -13,12 +13,12 @@ target-features = ['avx2', 'sse2', 'ssse3']
 [[metadata.host-platform]]
 triple = 'powerpc64-unknown-linux-musl'
 target-features = ['bmi1', 'rdrand', 'xsave']
-flags = ['cargo_web', 'flag-test']
+flags = ['cargo_web', 'flag_test']
 
 [metadata.target-platform]
 triple = 'mipsel-unknown-netbsd'
 target-features = ['aes', 'rdrand', 'sse3', 'sse4.1', 'sse4.2', 'xsavec']
-flags = ['foo', 'test-flag']
+flags = ['foo', 'test_flag']
 
 [[metadata.features-only]]
 name = 'pmdep'

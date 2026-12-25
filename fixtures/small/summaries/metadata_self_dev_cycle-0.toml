@@ -9,7 +9,7 @@ initials-platform = 'standard'
 [[metadata.host-platform]]
 triple = 'hexagon-unknown-none-elf'
 target-features = 'unknown'
-flags = ['flag-test']
+flags = ['flag_test']
 
 [[metadata.host-platform]]
 triple = 'mips64-openwrt-linux-musl'
@@ -18,7 +18,7 @@ target-features = 'unknown'
 [[metadata.host-platform]]
 triple = 'mipsel-mti-none-elf'
 target-features = ['avx', 'sse4.1', 'sse4.2']
-flags = ['flag-test']
+flags = ['flag_test']
 
 [metadata.target-platform]
 spec = 'always'

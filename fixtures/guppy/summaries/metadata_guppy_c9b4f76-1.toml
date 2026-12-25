@@ -12,7 +12,7 @@ spec = 'always'
 [[metadata.target-platform]]
 triple = 'x86_64-unikraft-linux-musl'
 target-features = ['bmi1']
-flags = ['flag-test', 'foo']
+flags = ['flag_test', 'foo']
 
 [[metadata.target-platform]]
 triple = 'x86_64-pc-qnx'
@@ -22,7 +22,7 @@ flags = ['abc', 'foo']
 [[metadata.target-platform]]
 triple = 'thumbv7a-vex-v5'
 target-features = 'unknown'
-flags = ['flag-test', 'foo']
+flags = ['flag_test', 'foo']
 
 [[metadata.features-only]]
 name = 'cargo-guppy'

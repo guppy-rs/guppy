@@ -14,7 +14,7 @@ flags = ['bar']
 [metadata.target-platform]
 triple = 'nvptx64-nvidia-cuda'
 target-features = 'unknown'
-flags = ['flag-test']
+flags = ['flag_test']
 
 [[metadata.features-only]]
 name = 'testcrate-dups'

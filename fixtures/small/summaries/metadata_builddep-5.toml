@@ -12,7 +12,7 @@ spec = 'always'
 [metadata.target-platform]
 triple = 'riscv32imafc-esp-espidf'
 target-features = 'all'
-flags = ['flag-test', 'test-flag']
+flags = ['flag_test', 'test_flag']
 [[metadata.omitted-packages.ids]]
 name = 'builddep'
 version = '0.1.0'

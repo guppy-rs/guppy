@@ -28,7 +28,7 @@ flags = ['foo']
 [[metadata.target-platform]]
 triple = 'mips-unknown-linux-uclibc'
 target-features = 'unknown'
-flags = ['test-flag']
+flags = ['test_flag']
 
 [[metadata.target-platform]]
 triple = 'arm64_32-apple-watchos'

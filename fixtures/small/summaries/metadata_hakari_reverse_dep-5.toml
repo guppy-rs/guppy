@@ -12,7 +12,7 @@ spec = 'any'
 [[metadata.target-platform]]
 triple = 'wasm32-wasip2'
 target-features = ['avx2', 'xsavec']
-flags = ['cargo_web', 'flag-test']
+flags = ['cargo_web', 'flag_test']
 
 [[metadata.target-platform]]
 triple = 'powerpc-wrs-vxworks-spe'
@@ -22,7 +22,7 @@ flags = ['bar']
 [[metadata.target-platform]]
 triple = 'wasm32v1-none'
 target-features = 'unknown'
-flags = ['abc', 'test-flag']
+flags = ['abc', 'test_flag']
 [[metadata.omitted-packages.ids]]
 name = 'hrd-member-cfg'
 version = '0.1.0'

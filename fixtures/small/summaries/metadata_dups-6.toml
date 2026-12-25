@@ -19,7 +19,7 @@ flags = ['foo']
 [[metadata.target-platform]]
 triple = 'thumbv7a-uwp-windows-msvc'
 target-features = 'unknown'
-flags = ['flag-test']
+flags = ['flag_test']
 
 [[metadata.target-platform]]
 triple = 'xtensa-esp32-none-elf'
