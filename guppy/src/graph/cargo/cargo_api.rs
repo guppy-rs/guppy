@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use crate::{
-    Error, PackageId,
+    DependencyKind, Error, PackageId,
     graph::{
         DependencyDirection, PackageGraph, PackageIx, PackageLink, PackageLinkContext, PackageSet,
         cargo::build::CargoSetBuildState,
@@ -144,6 +144,40 @@ impl<'a> CargoOptions<'a> {
         &self.host_platform
     }
 
+    /// Returns the [`PlatformSpec`] that a package's platform-specific
+    /// dependencies of the given kind are evaluated against.
+    ///
+    /// `build_platform` is the platform that the package is built for. For most
+    /// packages that's [`BuildPlatform::Target`], but proc macros, build
+    /// dependencies, and everything that they depend on are built for
+    /// [`BuildPlatform::Host`].
+    ///
+    /// * Normal and dev-dependencies are evaluated against the platform that
+    ///   the package is built for.
+    /// * Build dependencies are always evaluated against the host platform,
+    ///   because that's where build scripts run. For example, when
+    ///   cross-compiling from Linux to Windows, a library's
+    ///   `[target.'cfg(windows)'.build-dependencies]` are left out.
+    ///
+    /// With [`CargoResolverVersion::V1`] and
+    /// [`CargoResolverVersion::V1Install`], this only determines which
+    /// dependencies are built. Those versions ignore platforms while turning on
+    /// features, so `[target.'cfg(windows)'.dependencies]` can turn on features
+    /// even on Linux.
+    pub fn platform_for(
+        &self,
+        build_platform: BuildPlatform,
+        kind: DependencyKind,
+    ) -> &PlatformSpec {
+        match kind {
+            DependencyKind::Normal | DependencyKind::Development => match build_platform {
+                BuildPlatform::Target => &self.target_platform,
+                BuildPlatform::Host => &self.host_platform,
+            },
+            DependencyKind::Build => &self.host_platform,
+        }
+    }
+
     /// Returns the packages for which incoming edges are omitted, in arbitrary
     /// order.
     ///
@@ -227,9 +261,7 @@ pub struct CargoLinkContext<'a, 'g> {
     /// initials of `package_context`, but aren't included here.
     platform_initials: &'a PackageSet<'g>,
     build_platform: BuildPlatform,
-    platform_spec: &'a PlatformSpec,
-    build_dep_platform_spec: &'a PlatformSpec,
-    include_dev: bool,
+    opts: &'a CargoOptions<'a>,
 }
 
 impl<'a, 'g> CargoLinkContext<'a, 'g> {
@@ -239,17 +271,11 @@ impl<'a, 'g> CargoLinkContext<'a, 'g> {
         build_platform: BuildPlatform,
         opts: &'a CargoOptions<'_>,
     ) -> Self {
-        let (platform_spec, build_dep_platform_spec) = match build_platform {
-            BuildPlatform::Target => (&opts.target_platform, &opts.host_platform),
-            BuildPlatform::Host => (&opts.host_platform, &opts.host_platform),
-        };
         Self {
             package_context,
             platform_initials,
             build_platform,
-            platform_spec,
-            build_dep_platform_spec,
-            include_dev: opts.include_dev,
+            opts,
         }
     }
 
@@ -267,13 +293,15 @@ impl<'a, 'g> CargoLinkContext<'a, 'g> {
     /// Returns the platform spec that normal and dev dependencies are
     /// evaluated against in this pass.
     pub fn platform_spec(&self) -> &PlatformSpec {
-        self.platform_spec
+        self.opts
+            .platform_for(self.build_platform, DependencyKind::Normal)
     }
 
     /// Returns the platform spec that build dependencies are evaluated against
     /// in this pass (always the host platform).
     pub fn build_dep_platform_spec(&self) -> &PlatformSpec {
-        self.build_dep_platform_spec
+        self.opts
+            .platform_for(self.build_platform, DependencyKind::Build)
     }
 
     /// Returns true if dev-dependencies of the link's `from` package may be
@@ -300,7 +328,7 @@ impl<'a, 'g> CargoLinkContext<'a, 'g> {
     /// query, and its initials also include the proc macros and build
     /// dependencies found by the target pass.
     pub fn considers_dev_deps(&self, link: &PackageLink<'g>) -> bool {
-        self.include_dev && self.platform_initials.contains_ix(link.from().package_ix())
+        self.opts.include_dev && self.platform_initials.contains_ix(link.from().package_ix())
     }
 
     /// Returns true if build-dependencies of this link may be followed: the
