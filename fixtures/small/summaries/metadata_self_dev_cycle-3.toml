@@ -14,7 +14,7 @@ flags = ['foo']
 [[metadata.host-platform]]
 triple = 'mipsel-unknown-none'
 target-features = 'unknown'
-flags = ['test-flag']
+flags = ['test_flag']
 
 [metadata.target-platform]
 triple = 'armv5te-unknown-linux-musleabi'

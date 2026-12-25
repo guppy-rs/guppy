@@ -13,7 +13,7 @@ target-features = 'all'
 [[metadata.host-platform]]
 triple = 'sparc-unknown-none-elf'
 target-features = 'unknown'
-flags = ['abc', 'flag-test']
+flags = ['abc', 'flag_test']
 
 [metadata.target-platform]
 triple = 'powerpc-unknown-linux-musl'

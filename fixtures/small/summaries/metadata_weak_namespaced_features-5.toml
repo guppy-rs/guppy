@@ -12,12 +12,12 @@ spec = 'always'
 [[metadata.target-platform]]
 triple = 'aarch64-unknown-nto-qnx700'
 target-features = ['avx2', 'sse4.1', 'xsavec']
-flags = ['flag-test']
+flags = ['flag_test']
 
 [[metadata.target-platform]]
 triple = 'thumbv6m-none-eabi'
 target-features = ['sse', 'xsaves']
-flags = ['flag-test', 'foo']
+flags = ['flag_test', 'foo']
 
 [[metadata.features-only]]
 name = 'namespaced-weak'

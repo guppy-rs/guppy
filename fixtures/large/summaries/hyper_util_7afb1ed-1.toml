@@ -17,12 +17,12 @@ target-features = 'all'
 [[metadata.host-platform]]
 triple = 'x86_64-unknown-freebsd'
 target-features = 'unknown'
-flags = ['bar', 'flag-test']
+flags = ['bar', 'flag_test']
 
 [[metadata.target-platform]]
 triple = 'riscv32imc-esp-espidf'
 target-features = 'unknown'
-flags = ['foo', 'test-flag']
+flags = ['foo', 'test_flag']
 
 [[metadata.target-platform]]
 triple = 'armv4t-unknown-linux-gnueabi'

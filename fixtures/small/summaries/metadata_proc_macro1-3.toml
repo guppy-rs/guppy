@@ -9,17 +9,17 @@ initials-platform = 'host'
 [[metadata.host-platform]]
 triple = 'powerpc64-ibm-aix'
 target-features = 'unknown'
-flags = ['test-flag']
+flags = ['test_flag']
 
 [[metadata.host-platform]]
 triple = 'x86_64h-apple-darwin'
 target-features = ['avx', 'bmi1', 'sse']
-flags = ['flag-test', 'foo']
+flags = ['flag_test', 'foo']
 
 [[metadata.target-platform]]
 triple = 'armv7-wrs-vxworks-eabihf'
 target-features = 'unknown'
-flags = ['abc', 'test-flag']
+flags = ['abc', 'test_flag']
 
 [[metadata.target-platform]]
 triple = 'hexagon-unknown-qurt'

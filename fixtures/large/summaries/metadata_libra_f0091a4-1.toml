@@ -19,7 +19,7 @@ target-features = 'all'
 [[metadata.host-platform]]
 triple = 'riscv32gc-unknown-linux-gnu'
 target-features = 'all'
-flags = ['abc', 'test-flag']
+flags = ['abc', 'test_flag']
 [[metadata.omitted-packages.ids]]
 name = 'fnv'
 version = '1.0.6'

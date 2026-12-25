@@ -9,12 +9,12 @@ initials-platform = 'standard'
 [[metadata.host-platform]]
 triple = 'armv7-unknown-freebsd'
 target-features = ['bmi1', 'fma']
-flags = ['test-flag']
+flags = ['test_flag']
 
 [[metadata.host-platform]]
 triple = 'nvptx64-nvidia-cuda'
 target-features = 'all'
-flags = ['flag-test']
+flags = ['flag_test']
 
 [metadata.target-platform]
 spec = 'always'

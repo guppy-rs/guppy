@@ -9,12 +9,12 @@ initials-platform = 'proc-macros-on-target'
 [[metadata.host-platform]]
 triple = 'powerpc-unknown-linux-gnu'
 target-features = 'all'
-flags = ['cargo_web', 'test-flag']
+flags = ['cargo_web', 'test_flag']
 
 [[metadata.host-platform]]
 triple = 'aarch64-apple-visionos'
 target-features = 'all'
-flags = ['foo', 'test-flag']
+flags = ['foo', 'test_flag']
 
 [[metadata.host-platform]]
 triple = 'x86_64-win7-windows-gnu'

@@ -9,7 +9,7 @@ initials-platform = 'proc-macros-on-target'
 [[metadata.host-platform]]
 triple = 'riscv32gc-unknown-linux-gnu'
 target-features = 'unknown'
-flags = ['flag-test']
+flags = ['flag_test']
 
 [[metadata.host-platform]]
 triple = 'riscv32e-unknown-none-elf'

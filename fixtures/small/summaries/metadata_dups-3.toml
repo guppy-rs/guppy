@@ -20,7 +20,7 @@ flags = ['abc', 'cargo_web']
 [[metadata.target-platform]]
 triple = 'x86_64-unknown-linux-ohos'
 target-features = 'unknown'
-flags = ['bar', 'flag-test']
+flags = ['bar', 'flag_test']
 [[metadata.omitted-packages.ids]]
 name = 'bytes'
 version = '0.3.0'

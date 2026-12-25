@@ -13,12 +13,12 @@ target-features = 'all'
 [[metadata.host-platform]]
 triple = 'thumbv8m.main-none-eabihf'
 target-features = 'all'
-flags = ['flag-test']
+flags = ['flag_test']
 
 [[metadata.host-platform]]
 triple = 'x86_64-unknown-netbsd'
 target-features = ['rdrand']
-flags = ['test-flag']
+flags = ['test_flag']
 
 [metadata.target-platform]
 spec = 'always'

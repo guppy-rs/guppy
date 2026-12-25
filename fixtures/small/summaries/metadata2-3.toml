@@ -21,7 +21,7 @@ target-features = ['avx2']
 [metadata.target-platform]
 triple = 'bpfeb-unknown-none'
 target-features = 'unknown'
-flags = ['abc', 'test-flag']
+flags = ['abc', 'test_flag']
 
 [[metadata.features-only]]
 name = 'testworkspace-crate'

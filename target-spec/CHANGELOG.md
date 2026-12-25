@@ -10,6 +10,7 @@
 ### Fixed
 
 - `cfg(true)` and `cfg(false)` now always evaluate to true and false respectively, matching Cargo 1.88 and above. Previously, `true` and `false` were treated as flags, so `cfg(true)` evaluated to false unless a flag called `true` was added to the `Platform`.
+- With the `proptest1` feature, `Platform::strategy` and `Platform::filtered_strategy` now only generate flags that can be written in a `cfg()` expression. Previously, they could generate `test-flag` and `flag-test`, which can never match one. These flags are now called `test_flag` and `flag_test`.
 
 ## [3.8.0] - 2026-10-29
 

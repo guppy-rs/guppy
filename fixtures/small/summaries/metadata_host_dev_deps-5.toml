@@ -15,7 +15,7 @@ flags = ['abc']
 [[metadata.target-platform]]
 triple = 'x86_64-unknown-none'
 target-features = 'all'
-flags = ['flag-test', 'test-flag']
+flags = ['flag_test', 'test_flag']
 [[metadata.omitted-packages.ids]]
 name = 'lib-devdep'
 version = '0.1.0'

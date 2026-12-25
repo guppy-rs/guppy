@@ -13,7 +13,7 @@ target-features = 'unknown'
 [[metadata.host-platform]]
 triple = 'powerpc-unknown-linux-gnu'
 target-features = 'all'
-flags = ['test-flag']
+flags = ['test_flag']
 
 [[metadata.target-platform]]
 triple = 'aarch64-unknown-managarm-mlibc'
@@ -27,7 +27,7 @@ flags = ['foo']
 [[metadata.target-platform]]
 triple = 's390x-unknown-none-softfloat'
 target-features = 'unknown'
-flags = ['cargo_web', 'flag-test']
+flags = ['cargo_web', 'flag_test']
 [[metadata.omitted-packages.ids]]
 name = 'petgraph'
 version = '0.6.4'

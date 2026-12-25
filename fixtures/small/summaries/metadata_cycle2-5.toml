@@ -9,12 +9,12 @@ initials-platform = 'host'
 [metadata.host-platform]
 triple = 'xtensa-esp32s2-none-elf'
 target-features = 'unknown'
-flags = ['bar', 'test-flag']
+flags = ['bar', 'test_flag']
 
 [[metadata.target-platform]]
 triple = 'riscv32im-unknown-none-elf'
 target-features = ['aes', 'avx2', 'bmi2', 'sse3', 'sse4.2', 'xsaves']
-flags = ['foo', 'test-flag']
+flags = ['foo', 'test_flag']
 
 [[metadata.target-platform]]
 triple = 'xtensa-esp32s3-none-elf'

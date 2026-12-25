@@ -12,7 +12,7 @@ spec = 'always'
 [metadata.target-platform]
 triple = 'armv6-unknown-netbsd-eabihf'
 target-features = ['ssse3']
-flags = ['bar', 'flag-test']
+flags = ['bar', 'flag_test']
 [[metadata.omitted-packages.ids]]
 name = 'namespaced-weak'
 version = '0.1.0'

@@ -14,7 +14,7 @@ flags = ['abc']
 [[metadata.host-platform]]
 triple = 'thumbv7r-none-eabi'
 target-features = ['avx2', 'bmi2', 'sse', 'sse4.2', 'xsaveopt']
-flags = ['abc', 'test-flag']
+flags = ['abc', 'test_flag']
 
 [metadata.target-platform]
 triple = 'thumbv7neon-unknown-linux-musleabihf'

@@ -9,7 +9,7 @@ initials-platform = 'host'
 [[metadata.host-platform]]
 triple = 'aarch64-uwp-windows-msvc'
 target-features = 'unknown'
-flags = ['bar', 'test-flag']
+flags = ['bar', 'test_flag']
 
 [[metadata.host-platform]]
 triple = 'x86_64-unknown-linux-gnutsan'

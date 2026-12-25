@@ -10,7 +10,7 @@ host-platform = []
 [[metadata.target-platform]]
 triple = 'riscv64gc-unknown-managarm-mlibc'
 target-features = 'all'
-flags = ['foo', 'test-flag']
+flags = ['foo', 'test_flag']
 
 [[metadata.target-platform]]
 triple = 's390x-unknown-none-softfloat'

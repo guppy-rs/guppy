@@ -69,7 +69,7 @@ impl Platform {
 
 /// Picks a random flag from a list of known flags.
 pub fn flag_strategy() -> impl Strategy<Value = &'static str> {
-    static KNOWN_FLAGS: &[&str] = &["cargo_web", "test-flag", "abc", "foo", "bar", "flag-test"];
+    static KNOWN_FLAGS: &[&str] = &["cargo_web", "test_flag", "abc", "foo", "bar", "flag_test"];
     select(KNOWN_FLAGS)
 }
 

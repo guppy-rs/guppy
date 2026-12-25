@@ -18,12 +18,12 @@ flags = ['bar']
 [[metadata.host-platform]]
 triple = 'aarch64-unknown-none'
 target-features = ['rdrand', 'sse', 'sse4.1', 'sse4.2', 'xsave', 'xsaves']
-flags = ['flag-test', 'foo']
+flags = ['flag_test', 'foo']
 
 [metadata.target-platform]
 triple = 'arm64e-apple-tvos'
 target-features = 'unknown'
-flags = ['flag-test']
+flags = ['flag_test']
 [[metadata.omitted-packages.ids]]
 name = 'crossbeam'
 version = '0.7.3'

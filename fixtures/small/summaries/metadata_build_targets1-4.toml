@@ -18,7 +18,7 @@ flags = ['bar']
 [[metadata.target-platform]]
 triple = 'amdgcn-amd-amdhsa'
 target-features = 'all'
-flags = ['test-flag']
+flags = ['test_flag']
 
 [[metadata.target-platform]]
 triple = 'x86_64-pc-windows-gnu'

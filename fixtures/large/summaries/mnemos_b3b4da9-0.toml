@@ -14,7 +14,7 @@ flags = ['foo']
 [[metadata.host-platform]]
 triple = 'powerpc64-unknown-linux-musl'
 target-features = 'all'
-flags = ['bar', 'flag-test']
+flags = ['bar', 'flag_test']
 
 [metadata.target-platform]
 spec = 'any'

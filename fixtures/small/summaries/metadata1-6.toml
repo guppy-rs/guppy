@@ -14,12 +14,12 @@ flags = ['abc']
 [[metadata.host-platform]]
 triple = 'powerpc-unknown-helenos'
 target-features = 'unknown'
-flags = ['foo', 'test-flag']
+flags = ['foo', 'test_flag']
 
 [[metadata.target-platform]]
 triple = 'aarch64-unknown-linux-ohos'
 target-features = 'unknown'
-flags = ['flag-test']
+flags = ['flag_test']
 
 [[metadata.target-platform]]
 triple = 'riscv64gc-unknown-freebsd'

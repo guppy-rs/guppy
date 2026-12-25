@@ -14,7 +14,7 @@ flags = ['bar', 'foo']
 [[metadata.host-platform]]
 triple = 'thumbv7em-nuttx-eabihf'
 target-features = 'unknown'
-flags = ['bar', 'flag-test']
+flags = ['bar', 'flag_test']
 
 [[metadata.target-platform]]
 triple = 'riscv32im-unknown-none-elf'
@@ -23,12 +23,12 @@ target-features = ['fma', 'rdrand', 'sha', 'sse4.2', 'ssse3']
 [[metadata.target-platform]]
 triple = 'aarch64-unknown-helenos'
 target-features = 'unknown'
-flags = ['test-flag']
+flags = ['test_flag']
 
 [[metadata.target-platform]]
 triple = 'armv4t-none-eabi'
 target-features = 'unknown'
-flags = ['abc', 'test-flag']
+flags = ['abc', 'test_flag']
 [[metadata.omitted-packages.ids]]
 name = 'arc-swap'
 version = '0.4.4'

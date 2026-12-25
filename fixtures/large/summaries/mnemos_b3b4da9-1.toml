@@ -13,7 +13,7 @@ target-features = ['avx2', 'bmi1', 'sse', 'sse3', 'sse4.1', 'xsaveopt']
 [[metadata.host-platform]]
 triple = 'xtensa-esp32s3-espidf'
 target-features = 'all'
-flags = ['abc', 'test-flag']
+flags = ['abc', 'test_flag']
 
 [metadata.target-platform]
 triple = 'i586-unknown-redox'

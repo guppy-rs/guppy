@@ -13,7 +13,7 @@ target-features = 'all'
 [[metadata.host-platform]]
 triple = 'armv7-unknown-trusty'
 target-features = 'unknown'
-flags = ['flag-test']
+flags = ['flag_test']
 
 [metadata.target-platform]
 spec = 'any'

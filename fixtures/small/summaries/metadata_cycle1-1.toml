@@ -17,12 +17,12 @@ flags = ['abc']
 [[metadata.target-platform]]
 triple = 'mips-mti-none-elf'
 target-features = 'all'
-flags = ['bar', 'flag-test']
+flags = ['bar', 'flag_test']
 
 [[metadata.target-platform]]
 triple = 'thumbv5te-none-eabi'
 target-features = 'unknown'
-flags = ['flag-test', 'foo']
+flags = ['flag_test', 'foo']
 [[metadata.omitted-packages.ids]]
 name = 'testcycles-base'
 version = '0.1.0'

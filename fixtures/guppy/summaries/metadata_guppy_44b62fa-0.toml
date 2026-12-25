@@ -13,7 +13,7 @@ target-features = 'all'
 [[metadata.host-platform]]
 triple = 'sparc-unknown-none-elf'
 target-features = 'all'
-flags = ['test-flag']
+flags = ['test_flag']
 
 [[metadata.target-platform]]
 triple = 'riscv32e-unknown-none-elf'
@@ -27,7 +27,7 @@ flags = ['cargo_web']
 [[metadata.target-platform]]
 triple = 'm68k-unknown-none-elf'
 target-features = 'unknown'
-flags = ['test-flag']
+flags = ['test_flag']
 [[metadata.omitted-packages.ids]]
 name = 'fixtures'
 version = '0.1.0'

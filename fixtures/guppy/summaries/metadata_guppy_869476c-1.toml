@@ -9,7 +9,7 @@ initials-platform = 'proc-macros-on-target'
 [[metadata.host-platform]]
 triple = 'thumbv6-none-eabi'
 target-features = ['avx', 'bmi2', 'rdrand', 'sse', 'sse2']
-flags = ['test-flag']
+flags = ['test_flag']
 
 [[metadata.host-platform]]
 triple = 'x86_64-oe-linux-gnu'
@@ -18,7 +18,7 @@ target-features = 'all'
 [metadata.target-platform]
 triple = 'armv5te-unknown-linux-gnueabi'
 target-features = 'unknown'
-flags = ['abc', 'test-flag']
+flags = ['abc', 'test_flag']
 [[metadata.omitted-packages.ids]]
 name = 'crypto-hash'
 version = '0.3.4'

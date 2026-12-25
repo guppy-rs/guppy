@@ -10,12 +10,12 @@ host-platform = []
 [[metadata.target-platform]]
 triple = 'sparc64-unknown-linux-gnu'
 target-features = 'unknown'
-flags = ['bar', 'flag-test']
+flags = ['bar', 'flag_test']
 
 [[metadata.target-platform]]
 triple = 'i686-linux-android'
 target-features = 'all'
-flags = ['flag-test']
+flags = ['flag_test']
 
 [[metadata.features-only]]
 name = 'namespaced-weak'

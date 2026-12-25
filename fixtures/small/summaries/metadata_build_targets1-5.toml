@@ -14,7 +14,7 @@ flags = ['foo']
 [[metadata.host-platform]]
 triple = 'aarch64_be-unknown-none-softfloat'
 target-features = 'unknown'
-flags = ['flag-test']
+flags = ['flag_test']
 
 [[metadata.host-platform]]
 triple = 'aarch64-apple-darwin'
@@ -23,7 +23,7 @@ target-features = 'unknown'
 [metadata.target-platform]
 triple = 'armv7-unknown-trusty'
 target-features = 'all'
-flags = ['test-flag']
+flags = ['test_flag']
 [[metadata.omitted-packages.ids]]
 name = 'testcrate'
 version = '0.1.0'

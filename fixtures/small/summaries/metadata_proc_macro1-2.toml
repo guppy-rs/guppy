@@ -13,12 +13,12 @@ target-features = 'unknown'
 [[metadata.host-platform]]
 triple = 'thumbv6m-none-eabi'
 target-features = []
-flags = ['flag-test']
+flags = ['flag_test']
 
 [[metadata.target-platform]]
 triple = 'armv7a-kmc-solid_asp3-eabi'
 target-features = ['avx2', 'bmi2', 'fma']
-flags = ['abc', 'test-flag']
+flags = ['abc', 'test_flag']
 
 [[metadata.target-platform]]
 triple = 's390x-unknown-linux-gnu'

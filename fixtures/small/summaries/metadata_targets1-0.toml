@@ -33,7 +33,7 @@ flags = ['foo']
 [[metadata.target-platform]]
 triple = 'armv7r-none-eabihf'
 target-features = ['avx', 'fma', 'xsave', 'xsaveopt', 'xsaves']
-flags = ['abc', 'flag-test']
+flags = ['abc', 'flag_test']
 [[metadata.omitted-packages.ids]]
 name = 'lazy_static'
 version = '0.2.11'

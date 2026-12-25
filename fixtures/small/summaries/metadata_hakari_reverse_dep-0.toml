@@ -10,12 +10,12 @@ target-platform = []
 [[metadata.host-platform]]
 triple = 'x86_64-unknown-hermit'
 target-features = ['avx2', 'sse2', 'xsaves']
-flags = ['test-flag']
+flags = ['test_flag']
 
 [[metadata.host-platform]]
 triple = 'thumbv7neon-unknown-linux-musleabihf'
 target-features = 'all'
-flags = ['test-flag']
+flags = ['test_flag']
 
 [[metadata.features-only]]
 name = 'hrd-member-build'

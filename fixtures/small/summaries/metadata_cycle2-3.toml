@@ -10,7 +10,7 @@ target-platform = []
 [[metadata.host-platform]]
 triple = 'thumbv5te-none-eabi'
 target-features = ['sse3']
-flags = ['abc', 'test-flag']
+flags = ['abc', 'test_flag']
 
 [[metadata.host-platform]]
 triple = 'armv6-none-eabihf'
@@ -20,7 +20,7 @@ flags = ['cargo_web']
 [[metadata.host-platform]]
 triple = 'x86_64-unknown-hurd-gnu'
 target-features = ['sha']
-flags = ['cargo_web', 'test-flag']
+flags = ['cargo_web', 'test_flag']
 [[metadata.omitted-packages.ids]]
 name = 'upper-a'
 version = '0.1.0'
