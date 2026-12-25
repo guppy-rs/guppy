@@ -200,12 +200,11 @@ impl TargetSpecExpression {
             match pred {
                 Predicate::Target(target) => Some(platform.triple().matches(target)),
                 Predicate::TargetFeature(feature) => platform.target_features().matches(feature),
-                Predicate::Test | Predicate::DebugAssertions | Predicate::ProcMacro => {
+                Predicate::DebugAssertions => Some(platform.debug_assertions()),
+                Predicate::Test | Predicate::ProcMacro => {
                     // These depend on how a crate is compiled rather than on
                     // the platform, and Cargo warns against selecting
-                    // dependencies with them. We evaluate them all to false,
-                    // although Cargo evaluates `cfg(debug_assertions)` to true
-                    // by default. For Cargo's warning, see
+                    // dependencies with them. For Cargo's warning, see
                     // https://docs.rs/cargo-platform/0.1.1/src/cargo_platform/lib.rs.html#76.
                     Some(false)
                 }
@@ -500,6 +499,33 @@ mod tests {
             .expect("unknown predicate should parse");
         // This is a cfg(not()), so it should evaluate to true.
         assert_eq!(expr.eval(&platform), Some(true));
+    }
+
+    #[test]
+    fn test_debug_assertions() {
+        let with = Platform::new("x86_64-unknown-linux-gnu", TargetFeatures::Unknown)
+            .expect("platform is known");
+        let mut without = with.clone();
+        without.set_debug_assertions(false);
+        assert_ne!(with, without);
+
+        // Each case has the results with and without debug assertions.
+        let cases = [
+            ("cfg(debug_assertions)", true, false),
+            ("cfg(not(debug_assertions))", false, true),
+            ("cfg(all(unix, debug_assertions))", true, false),
+            ("cfg(any(windows, debug_assertions))", true, false),
+            ("cfg(unix)", true, true),
+        ];
+        for (input, expected_with, expected_without) in cases {
+            let spec = TargetSpec::new(input).expect("spec is valid");
+            assert_eq!(spec.eval(&with), Some(expected_with), "`{input}` with");
+            assert_eq!(
+                spec.eval(&without),
+                Some(expected_without),
+                "`{input}` without",
+            );
+        }
     }
 
     #[test]

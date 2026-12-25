@@ -80,7 +80,7 @@ mod tests {
     #[test]
     fn test_bogus_families() {
         // Known bogus families.
-        for family in &["test", "debug_assertions", "proc_macro"] {
+        for family in &["test", "proc_macro"] {
             let cfg = format!("cfg({family})");
             let cfg_not = format!("cfg(not({family}))");
             assert_eq!(eval(&cfg, "x86_64-unknown-linux-gnu").unwrap(), Some(false));

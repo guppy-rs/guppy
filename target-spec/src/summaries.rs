@@ -8,7 +8,7 @@
 //!
 //! Summaries require the `summaries` feature to be enabled.
 
-use crate::{CustomSource, Error, Platform, TargetFeatures};
+use crate::{CustomSource, Error, Platform, TargetFeatures, platform::has_debug_assertions};
 use serde::{Deserialize, Serialize};
 use std::{borrow::Cow, collections::BTreeSet};
 
@@ -59,6 +59,14 @@ pub struct PlatformSummary {
     /// against a `cfg()` expression.
     #[serde(skip_serializing_if = "BTreeSet::is_empty", default)]
     pub flags: BTreeSet<String>,
+
+    /// Whether `cfg(debug_assertions)` evaluates to true.
+    ///
+    /// If this is `None`, it defaults to true, except for platforms with
+    /// `custom_cfg`. For those, it depends on whether `custom_cfg` has
+    /// `debug_assertions` in it.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub debug_assertions: Option<bool>,
 }
 
 impl PlatformSummary {
@@ -70,6 +78,7 @@ impl PlatformSummary {
     /// * `custom_cfg` is set to `None`.
     /// * `target_features` is set to [`TargetFeaturesSummary::Unknown`].
     /// * `flags` is empty.
+    /// * `debug_assertions` is set to `None`.
     pub fn new(triple_str: impl Into<String>) -> Self {
         Self {
             triple: triple_str.into(),
@@ -77,6 +86,7 @@ impl PlatformSummary {
             custom_cfg: None,
             target_features: TargetFeaturesSummary::Unknown,
             flags: BTreeSet::new(),
+            debug_assertions: None,
         }
     }
 
@@ -124,6 +134,14 @@ impl PlatformSummary {
         self
     }
 
+    /// Sets whether `cfg(debug_assertions)` evaluates to true.
+    ///
+    /// For more, see [`Platform::set_debug_assertions`].
+    pub fn with_debug_assertions(mut self, debug_assertions: bool) -> Self {
+        self.debug_assertions = Some(debug_assertions);
+        self
+    }
+
     /// Creates a new `PlatformSummary` instance from a platform.
     pub fn from_platform(platform: &Platform) -> Self {
         let (custom_json, custom_cfg) = match platform.custom_source() {
@@ -136,12 +154,18 @@ impl PlatformSummary {
         // platform and back.
         #[expect(deprecated)]
         let flags = platform.flags().map(|flag| flag.to_string()).collect();
+        // Leave this out if `to_platform` would arrive at the same value
+        // anyway, so that existing summaries don't change.
+        let default_debug_assertions = custom_cfg.as_deref().is_none_or(has_debug_assertions);
+        let debug_assertions = platform.debug_assertions();
         Self {
             triple: platform.triple_str().to_string(),
             custom_json,
             custom_cfg,
             target_features: TargetFeaturesSummary::new(platform.target_features()),
             flags,
+            debug_assertions: (debug_assertions != default_debug_assertions)
+                .then_some(debug_assertions),
         }
     }
 
@@ -193,6 +217,9 @@ impl PlatformSummary {
         // summaries with invalid flags, such as `test-flag`, still load.
         #[expect(deprecated)]
         platform.add_flags(self.flags.iter().cloned());
+        if let Some(debug_assertions) = self.debug_assertions {
+            platform.set_debug_assertions(debug_assertions);
+        }
         Ok(platform)
     }
 }
@@ -291,6 +318,7 @@ mod platform_impl {
                 custom_cfg,
                 target_features,
                 flags,
+                debug_assertions,
             } = PlatformSummaryTable::deserialize(MapAccessDeserializer::new(map))?;
             validate_triple(&triple)?;
             Ok(PlatformSummary {
@@ -299,6 +327,7 @@ mod platform_impl {
                 custom_cfg,
                 target_features,
                 flags,
+                debug_assertions,
             })
         }
     }
@@ -322,6 +351,8 @@ mod platform_impl {
         target_features: TargetFeaturesSummary,
         #[serde(default)]
         flags: BTreeSet<String>,
+        #[serde(default)]
+        debug_assertions: Option<bool>,
     }
 }
 
@@ -410,6 +441,7 @@ mod tests {
                 custom_cfg: None,
                 target_features: TargetFeaturesSummary::Unknown,
                 flags: BTreeSet::new(),
+                debug_assertions: None,
             },
         ));
         valid.push((
@@ -420,6 +452,7 @@ mod tests {
                 custom_cfg: None,
                 target_features: TargetFeaturesSummary::Unknown,
                 flags: BTreeSet::new(),
+                debug_assertions: None,
             },
         ));
         valid.push((
@@ -430,6 +463,7 @@ mod tests {
                 custom_cfg: None,
                 target_features: TargetFeaturesSummary::Unknown,
                 flags: BTreeSet::new(),
+                debug_assertions: None,
             },
         ));
         valid.push((
@@ -440,6 +474,7 @@ mod tests {
                 custom_cfg: None,
                 target_features: TargetFeaturesSummary::All,
                 flags: BTreeSet::new(),
+                debug_assertions: None,
             },
         ));
         valid.push((
@@ -450,6 +485,7 @@ mod tests {
                 custom_cfg: None,
                 target_features: TargetFeaturesSummary::Features(BTreeSet::new()),
                 flags: BTreeSet::new(),
+                debug_assertions: None,
             },
         ));
 
@@ -466,6 +502,7 @@ mod tests {
                 custom_cfg: None,
                 target_features: TargetFeaturesSummary::Unknown,
                 flags: BTreeSet::new(),
+                debug_assertions: None,
             },
         ));
 
@@ -502,6 +539,7 @@ mod tests {
                 custom_cfg: None,
                 target_features: TargetFeaturesSummary::Unknown,
                 flags: BTreeSet::new(),
+                debug_assertions: None,
             },
         ));
 
@@ -515,6 +553,7 @@ mod tests {
                 custom_cfg: None,
                 target_features: TargetFeaturesSummary::Unknown,
                 flags,
+                debug_assertions: None,
             },
         ));
 
@@ -542,6 +581,7 @@ mod tests {
                 custom_cfg: Some(custom_cfg.to_owned()),
                 target_features: TargetFeaturesSummary::Unknown,
                 flags: BTreeSet::new(),
+                debug_assertions: None,
             },
         ));
 
@@ -646,6 +686,57 @@ mod tests {
                         Error::CustomPlatformCreate(CustomTripleCreateError::CustomCfgUnavailable)
                     ));
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn debug_assertions_roundtrip() {
+        for (debug_assertions, expected) in [(true, None), (false, Some(false))] {
+            let mut platform = Platform::new("x86_64-unknown-linux-gnu", TargetFeatures::Unknown)
+                .expect("platform is known");
+            platform.set_debug_assertions(debug_assertions);
+
+            let summary = platform.to_summary();
+            assert_eq!(summary.debug_assertions, expected);
+            assert_eq!(summary.to_platform().expect("platform is known"), platform);
+        }
+
+        let summary: PlatformSummary =
+            toml::from_str("triple = \"x86_64-unknown-linux-gnu\"\ndebug-assertions = false\n")
+                .expect("summary is valid");
+        assert_eq!(
+            summary,
+            PlatformSummary::new("x86_64-unknown-linux-gnu").with_debug_assertions(false)
+        );
+    }
+
+    #[cfg(feature = "custom-cfg")]
+    #[test]
+    fn custom_cfg_debug_assertions_roundtrip() {
+        let cfg_text = indoc::indoc! {r#"
+            target_arch="x86_64"
+            target_endian="little"
+            target_family="unix"
+            target_os="linux"
+            target_pointer_width="64"
+            panic="unwind"
+        "#};
+        let with_debug_assertions = format!("debug_assertions\n{cfg_text}");
+        for (cfg_text, default) in [(cfg_text, false), (with_debug_assertions.as_str(), true)] {
+            for debug_assertions in [false, true] {
+                let mut platform =
+                    Platform::new_custom_cfg("my-target", cfg_text, TargetFeatures::Unknown)
+                        .expect("cfg is valid");
+                assert_eq!(platform.debug_assertions(), default);
+                platform.set_debug_assertions(debug_assertions);
+
+                let summary = platform.to_summary();
+                assert_eq!(
+                    summary.debug_assertions,
+                    (debug_assertions != default).then_some(debug_assertions),
+                );
+                assert_eq!(summary.to_platform().expect("cfg is valid"), platform);
             }
         }
     }
@@ -837,7 +928,9 @@ mod proptests {
             mut platform in Platform::strategy(any::<TargetFeatures>()),
             cfgs in btree_set(name_or_key_value_strategy(), 0..6),
             other_flags in vec(any::<String>(), 0..3),
+            debug_assertions in any::<bool>(),
         ) {
+            platform.set_debug_assertions(debug_assertions);
             platform.add_cfgs(cfgs.iter().cloned());
             #[expect(deprecated)]
             platform.add_flags(other_flags);

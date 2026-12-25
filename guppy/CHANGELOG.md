@@ -16,6 +16,8 @@
 
 - `Platform::new_custom_cfg` now sets custom cfgs that are in the `rustc --print=cfg` output, such as `tokio_unstable`. Previously, these cfgs were ignored.
 
+- Dependencies under `[target.'cfg(debug_assertions)'.dependencies]` are now enabled by default when evaluated against specific platforms, matching Cargo. To turn this off, use the new `Platform::set_debug_assertions` method. Previously, they were always treated as disabled.
+
 - With `InitialsPlatform::Host`, versions 2 and 3 of the Cargo feature resolver now follow the dev-dependencies of initials if they are included. Previously, `CargoSet` could be missing those dev-dependencies, the features they enable, and any optional dependencies turned on by those features.
 
 - `CargoSet` no longer follows the dev-dependencies of build dependencies and proc macros that aren't initials.
