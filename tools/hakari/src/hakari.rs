@@ -2494,6 +2494,133 @@ mod tests {
         workspace.assert_output_verifies(&flags, &[]);
     }
 
+    // --- Platform-specific features ---
+
+    #[test]
+    fn platform_specific_feature_with_resolver_1() {
+        // Version 1 of the resolver turns on `y` through `q` on every platform, even
+        // though `x` only depends on `y` on Windows.
+        let workspace = platform_specific_feature_workspace("cfg(windows)", None);
+        let graph = workspace.graph();
+        let mut builder = shared_triple_builder(&graph, &[None]);
+        builder.set_resolver(CargoResolverVersion::V1);
+        assert_eq!(
+            OutputSection::all(&builder.compute()),
+            [OutputSection {
+                triple: None,
+                build_platform: BuildPlatform::Target,
+                packages: BTreeMap::from([
+                    ("unified", BTreeSet::from(["p"])),
+                    ("x", BTreeSet::from(["q"])),
+                ]),
+            }],
+        );
+    }
+
+    #[test]
+    fn platform_specific_feature_cycle() {
+        // `a` always turns on `b`, but `b` only turns on `a` on Windows. Hakari
+        // lists every feature in a cycle, even if part of the cycle is
+        // platform-specific.
+        let workspace = TempWorkspace::new(
+            &[
+                (
+                    "x",
+                    r#"
+                    [features]
+                    a = ["b", "dep:a"]
+                    b = ["a/r"]
+
+                    [target.'cfg(windows)'.dependencies]
+                    a = { path = "../a", optional = true }
+                    "#,
+                ),
+                (
+                    "a",
+                    r#"
+                    [features]
+                    r = []
+                    "#,
+                ),
+            ],
+            &[
+                (
+                    "one",
+                    r#"
+                    [dependencies]
+                    x = { path = "../../third-party/x" }
+                    "#,
+                ),
+                (
+                    "two",
+                    r#"
+                    [dependencies]
+                    x = { path = "../../third-party/x", features = ["a"] }
+                    "#,
+                ),
+            ],
+        );
+        workspace.assert_output_verifies(
+            &[None],
+            &[OutputSection {
+                triple: None,
+                build_platform: BuildPlatform::Target,
+                packages: BTreeMap::from([("x", BTreeSet::from(["a", "b"]))]),
+            }],
+        );
+    }
+
+    /// Creates a workspace where `x`'s `q` feature turns on its `y` feature, but
+    /// only on platforms that match `y_target`.
+    ///
+    /// `one` builds `x` without any features, and `two` builds it with `q` and
+    /// `y`. Both of them only build `x` on platforms that match `x_target`, if it
+    /// is provided.
+    ///
+    /// `one` and `two` also build `unified` with different features on every
+    /// platform, so that the output always has a top-level section.
+    fn platform_specific_feature_workspace(
+        y_target: &str,
+        x_target: Option<&str>,
+    ) -> TempWorkspace {
+        let x_manifest = format!(
+            r#"
+            [features]
+            q = ["y/r"]
+            y = ["dep:y", "z"]
+            z = []
+
+            [target.'{y_target}'.dependencies]
+            y = {{ path = "../y", optional = true }}
+            "#
+        );
+        let x_section = match x_target {
+            Some(x_target) => format!("[target.'{x_target}'.dependencies]"),
+            None => "[dependencies]".to_owned(),
+        };
+        let [one, two] =
+            [("[]", "[]"), (r#"["p"]"#, r#"["q", "y"]"#)].map(|(unified_features, x_features)| {
+                format!(
+                    r#"
+                    [dependencies.unified]
+                    path = "../../third-party/unified"
+                    features = {unified_features}
+
+                    {x_section}
+                    x = {{ path = "../../third-party/x", features = {x_features} }}
+                    "#
+                )
+            });
+        TempWorkspace::new(
+            &[
+                ("unified", "[features]\np = []\n"),
+                ("x", &x_manifest),
+                ("y", "[features]\nr = []\n"),
+            ],
+            &[("one", &one), ("two", &two)],
+        )
+    }
+
     /// One dependency section of the generated output.
     #[derive(Debug, Eq, PartialEq)]
     struct OutputSection<'a> {
