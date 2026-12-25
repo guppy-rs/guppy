@@ -853,58 +853,11 @@ impl<'g> Hakari<'g> {
             // further builds with the given target and host features, and use that to add in any
             // extra features that need to be considered.
             loop {
-                let mut add_extra = HashSet::new();
-                for (input, initials_build_platform, features) in map_build.iter_feature_sets() {
-                    let initials_platform = match initials_build_platform {
-                        BuildPlatform::Target => InitialsPlatform::Standard,
-                        BuildPlatform::Host => InitialsPlatform::Host,
-                    };
-
-                    let mut cargo_opts = CargoOptions::new();
-                    // Third-party dependencies are built without including dev.
-                    cargo_opts
-                        .set_include_dev(false)
-                        .set_initials_platform(initials_platform)
-                        .set_platform(builder.platforms.platform_spec(input))
-                        .set_resolver(builder.resolver)
-                        .add_omitted_packages(computed_map_build.traversal_excludes.iter());
-                    let cargo_set = features
-                        .into_cargo_set(&cargo_opts)
-                        .expect("into_cargo_set processed successfully");
-
-                    // Check the features for the cargo set to see if any further dependencies were
-                    // built with a different result and weren't included in the hakari map
-                    // originally.
-                    for &(build_platform, feature_set) in cargo_set.all_features().iter() {
-                        for feature_list in
-                            feature_set.packages_with_features(DependencyDirection::Forward)
-                        {
-                            let dep = feature_list.package();
-                            if computed_map_build.structural_excludes.never_unified(dep) {
-                                continue;
-                            }
-                            let dep_id = dep.id();
-                            // This is "get or insert" because we could be adding whole new
-                            // dependencies here rather than just new features to existing
-                            // dependencies.
-                            let v_mut = computed_map_build.get_or_insert_mut(input, dep_id);
-
-                            let this_list: BTreeSet<_> = feature_list.named_features().collect();
-
-                            // Skip dependencies that the output already covers.
-                            if map_build.is_settled(input, build_platform, dep_id, &this_list) {
-                                continue;
-                            }
-
-                            let already_present = v_mut.contains(build_platform, &this_list);
-                            if !already_present {
-                                // The feature list added by this dependency is non-unique.
-                                v_mut.mark_fixed_up(build_platform, this_list);
-                                add_extra.insert((input, dep_id));
-                            }
-                        }
-                    }
-                }
+                let add_extra = computed_map_build.record_simulated_builds(
+                    &builder,
+                    &map_build,
+                    map_build.single_section_builds(),
+                );
 
                 if add_extra.is_empty() {
                     break;
@@ -1231,6 +1184,97 @@ impl<'g, 'b> ComputedMapBuild<'g, 'b> {
             structural_excludes,
             computed_map,
         }
+    }
+
+    /// Simulates `builds`, and records in the computed map any new feature sets
+    /// that dependencies are built with.
+    ///
+    /// Returns the dependencies that got a new feature set, along with the
+    /// input platform for each one, so that the caller can add them to
+    /// `map_build`. Dependencies that `map_build.is_settled` returns true for
+    /// are skipped.
+    fn record_simulated_builds(
+        &mut self,
+        builder: &HakariBuilder<'g>,
+        map_build: &OutputMapBuild<'g, '_>,
+        builds: impl IntoIterator<Item = SimulatedBuild<'g>>,
+    ) -> HashSet<(InputPlatform, &'g PackageId)> {
+        let mut add_extra = HashSet::new();
+        for build in builds {
+            let input = build.input;
+            // Check the features for the simulated build to see if any further dependencies were
+            // built with a different result and weren't included in the hakari map originally.
+            for ((build_platform, dep_id), features) in self.simulate(builder, build) {
+                // This is "get or insert" because we could be adding whole new dependencies here
+                // rather than just new features to existing dependencies.
+                let v_mut = self.get_or_insert_mut(input, dep_id);
+
+                // Skip dependencies that the output already covers.
+                if map_build.is_settled(input, build_platform, dep_id, &features) {
+                    continue;
+                }
+
+                let already_present = v_mut.contains(build_platform, &features);
+                if !already_present {
+                    // The feature list added by this dependency is non-unique.
+                    v_mut.mark_fixed_up(build_platform, features);
+                    add_extra.insert((input, dep_id));
+                }
+            }
+        }
+        add_extra
+    }
+
+    /// Simulates building the lines in `build`, and returns the features that
+    /// each third-party package is built with, separately for the target and
+    /// the host.
+    ///
+    /// `build` can have `[dependencies]` lines, `[build-dependencies]` lines,
+    /// or both. We resolve each of the two on its own, then take the union of
+    /// the results. Both can lead to the same package being built on the host.
+    /// For example, say that a `[dependencies]` line pulls in a proc macro
+    /// which uses `syn` with `full`, and a `[build-dependencies]` line lists
+    /// `syn` with `visit`. Cargo builds `syn` once for the host, with both
+    /// `full` and `visit`.
+    fn simulate(
+        &self,
+        builder: &HakariBuilder<'g>,
+        build: SimulatedBuild<'g>,
+    ) -> BTreeMap<(BuildPlatform, &'g PackageId), BTreeSet<&'g str>> {
+        let mut built: BTreeMap<_, BTreeSet<_>> = BTreeMap::new();
+        for (initials_build_platform, features) in build.features {
+            let initials_platform = match initials_build_platform {
+                BuildPlatform::Target => InitialsPlatform::Standard,
+                BuildPlatform::Host => InitialsPlatform::Host,
+            };
+
+            let mut cargo_opts = CargoOptions::new();
+            // Third-party dependencies are built without including dev.
+            cargo_opts
+                .set_include_dev(false)
+                .set_initials_platform(initials_platform)
+                .set_platform(builder.platforms.platform_spec(build.input))
+                .set_resolver(builder.resolver)
+                .add_omitted_packages(self.traversal_excludes.iter());
+            let cargo_set = features
+                .into_cargo_set(&cargo_opts)
+                .expect("into_cargo_set processed successfully");
+
+            for &(build_platform, feature_set) in cargo_set.all_features().iter() {
+                for feature_list in feature_set.packages_with_features(DependencyDirection::Forward)
+                {
+                    let dep = feature_list.package();
+                    if self.structural_excludes.never_unified(dep) {
+                        continue;
+                    }
+                    built
+                        .entry((build_platform, dep.id()))
+                        .or_default()
+                        .extend(feature_list.named_features());
+                }
+            }
+        }
+        built
     }
 
     fn get(&self, input: InputPlatform, package_id: &'g PackageId) -> Option<&ComputedValue<'g>> {
@@ -1649,25 +1693,47 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
         inner.extend(features);
     }
 
-    fn iter_feature_sets<'a>(
-        &'a self,
-    ) -> impl Iterator<Item = (InputPlatform, BuildPlatform, FeatureSet<'g>)> + 'a {
-        self.output_map.iter().flat_map(move |(output_key, deps)| {
-            let feature_ids = deps.iter().flat_map(|(&package_id, (_, features))| {
+    /// Returns builds that each have the lines of a single section, for every
+    /// section that has lines so far.
+    ///
+    /// A section here is a `[dependencies]` or `[build-dependencies]` table,
+    /// either at the top level or under `[target.<triple>]`. We build a
+    /// `[target.<triple>]` section on each input platform with that triple, and
+    /// a top-level section only with `InputPlatform::Always`.
+    ///
+    /// Cargo never does builds like these. It always reads a
+    /// `[target.<triple>]` section along with the top-level one, and
+    /// `[dependencies]` along with `[build-dependencies]`. These builds also
+    /// include the lines for final excludes, which hakari never writes out.
+    fn single_section_builds(&self) -> impl Iterator<Item = SimulatedBuild<'g>> + '_ {
+        self.output_map.keys().flat_map(move |&output_key| {
+            let features = self.listed_features(output_key);
+            self.platforms
+                .inputs_for_output(output_key.platform)
+                .into_iter()
+                .map(move |input| SimulatedBuild {
+                    input,
+                    features: BTreeMap::from([(output_key.build_platform, features.clone())]),
+                })
+        })
+    }
+
+    /// Returns the features listed so far in the section for `output_key`.
+    fn listed_features(&self, output_key: OutputKey) -> FeatureSet<'g> {
+        let feature_ids = self
+            .output_map
+            .get(&output_key)
+            .into_iter()
+            .flatten()
+            .flat_map(|(&package_id, (_, features))| {
                 features
                     .iter()
                     .map(move |&feature| FeatureId::new(package_id, FeatureLabel::Named(feature)))
             });
-            let feature_set = self
-                .graph
-                .feature_graph()
-                .resolve_ids(feature_ids)
-                .expect("specified feature IDs are valid");
-            self.platforms
-                .inputs_for_output(output_key.platform)
-                .into_iter()
-                .map(move |input| (input, output_key.build_platform, feature_set.clone()))
-        })
+        self.graph
+            .feature_graph()
+            .resolve_ids(feature_ids)
+            .expect("specified feature IDs are valid")
     }
 
     fn finish(
@@ -1817,6 +1883,21 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
     }
 }
 
+/// A build that hakari simulates on one input platform, made up of some of the
+/// lines that it has added to the output so far.
+///
+/// With those lines, Cargo might build other dependencies with features that
+/// hakari hasn't seen yet. Hakari simulates the build to find them.
+#[derive(Clone, Debug)]
+struct SimulatedBuild<'g> {
+    input: InputPlatform,
+    /// The features listed by this build's lines.
+    ///
+    /// The key is `Target` for `[dependencies]` lines, and `Host` for
+    /// `[build-dependencies]` lines.
+    features: BTreeMap<BuildPlatform, FeatureSet<'g>>,
+}
+
 /// The platforms that a section of the output applies to.
 #[derive(Clone, Debug)]
 struct SectionPlatforms {
@@ -1831,15 +1912,7 @@ struct SectionPlatforms {
 
 impl SectionPlatforms {
     fn new(output_key: OutputKey, platforms: &PlatformMap, resolver: CargoResolverVersion) -> Self {
-        let ignores_platforms = match resolver {
-            CargoResolverVersion::V1 | CargoResolverVersion::V1Install => true,
-            CargoResolverVersion::V2 | CargoResolverVersion::V3 => false,
-            // `CargoResolverVersion` is non-exhaustive. If a new resolver is
-            // added, it's always safe to look at platforms, because that can
-            // only keep more features.
-            _ => false,
-        };
-        if ignores_platforms {
+        if resolver_ignores_platforms(resolver) {
             // Version 1 of the resolver turns on features through
             // platform-specific dependencies, even on platforms where those
             // dependencies aren't built.
@@ -1894,6 +1967,19 @@ impl SectionPlatforms {
                         .iter()
                         .any(|status| status.enabled_on(platform_spec) == EnabledTernary::Enabled)
             })
+    }
+}
+
+/// Returns true if, with this version of the resolver, Cargo turns on features
+/// through platform-specific dependencies even on platforms where it doesn't
+/// build those dependencies.
+fn resolver_ignores_platforms(resolver: CargoResolverVersion) -> bool {
+    match resolver {
+        CargoResolverVersion::V1 | CargoResolverVersion::V1Install => true,
+        CargoResolverVersion::V2 | CargoResolverVersion::V3 => false,
+        // `CargoResolverVersion` is non-exhaustive. We expect any new version
+        // to look at platforms, like versions 2 and 3 do.
+        _ => false,
     }
 }
 
@@ -2855,9 +2941,8 @@ mod tests {
         }
 
         /// Runs hakari with one platform for each element of `flags`, all with
-        /// the same triple, and checks that the output matches `expected`. Then
-        /// writes the output to the workspace-hack, and checks that it passes
-        /// verification.
+        /// the same triple, and checks that the output matches `expected` and
+        /// passes verification.
         fn assert_output_verifies(
             &self,
             flags: &[Option<&'static str>],
@@ -2868,6 +2953,12 @@ mod tests {
 
             assert_eq!(OutputSection::all(&hakari), expected, "the output matches");
 
+            self.assert_verifies(flags, &hakari);
+        }
+
+        /// Writes the output to the workspace-hack, and checks that it passes
+        /// verification with the platforms in `flags`.
+        fn assert_verifies(&self, flags: &[Option<&'static str>], hakari: &Hakari<'_>) {
             let toml = hakari
                 .to_toml_string(&HakariOutputOptions::new())
                 .expect("TOML generated");
