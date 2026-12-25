@@ -3,7 +3,11 @@
 
 use camino::Utf8Path;
 use camino_tempfile::Utf8TempDir;
-use snapbox::cmd::{Command, cargo_bin};
+use snapbox::{
+    Assert, Redactions,
+    assert::DEFAULT_ACTION_ENV,
+    cmd::{Command, cargo_bin},
+};
 use std::fs;
 
 /// The list of environment variables read by env_logger and supports-color.
@@ -39,4 +43,30 @@ pub(crate) fn cargo_hakari(current_dir: &Utf8Path) -> Command {
         command = command.env_remove(var);
     }
     command
+}
+
+pub(crate) fn redact_workspace(workspace: &Utf8Path) -> Assert {
+    let canonical = workspace
+        .canonicalize_utf8()
+        .expect("workspace path is canonicalized");
+    let mut redactions = Redactions::new();
+    for path in [workspace.to_owned(), canonical] {
+        // On Windows, a file URL has a slash before the drive letter, as in
+        // `file:///C:/workspace`. Redact that slash too, so that the snapshots
+        // are the same as on Unix. (Longer values are redacted first.)
+        if cfg!(windows) {
+            redactions
+                .insert(
+                    "[WORKSPACE]",
+                    format!("/{}", path.as_str().replace('\\', "/")),
+                )
+                .expect("[WORKSPACE] is a valid placeholder");
+        }
+        redactions
+            .insert("[WORKSPACE]", path.into_std_path_buf())
+            .expect("[WORKSPACE] is a valid placeholder");
+    }
+    Assert::new()
+        .action_env(DEFAULT_ACTION_ENV)
+        .redact_with(redactions)
 }

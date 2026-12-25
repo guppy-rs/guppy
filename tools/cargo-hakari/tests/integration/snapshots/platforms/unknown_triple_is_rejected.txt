@@ -1,0 +1,7 @@
+error: failed to resolve Hakari config at [WORKSPACE]/workspace/.config/hakari.toml
+  caused by:
+  - target spec error while resolving hakari config or summary
+  - unknown platform triple
+  - unknown triple string: my-target
+  - triple not in builtin platforms and heuristic parsing failed
+  - Unrecognized architecture: my

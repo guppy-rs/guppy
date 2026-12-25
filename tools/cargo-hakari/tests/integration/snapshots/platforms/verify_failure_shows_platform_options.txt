@@ -1,0 +1,59 @@
+info: workspace-hack didn't work correctly:
+for dependency path+file://[WORKSPACE]/avx2-dep#0.1.0:
+
+    package  |  include dev?  features                  platform
+
+  on the target platform, feature set (no features) was built by:
+
+      one    |       no         none            x86_64-unknown-linux-gnu
+       "     |       no         none    x86_64-unknown-linux-gnu (flags: my_flag)
+       "     |       no       default           x86_64-unknown-linux-gnu
+       "     |       no       default   x86_64-unknown-linux-gnu (flags: my_flag)
+       "     |       no         all             x86_64-unknown-linux-gnu
+       "     |       no         all     x86_64-unknown-linux-gnu (flags: my_flag)
+       "     |      yes         none            x86_64-unknown-linux-gnu
+       "     |      yes         none    x86_64-unknown-linux-gnu (flags: my_flag)
+       "     |      yes       default           x86_64-unknown-linux-gnu
+       "     |      yes       default   x86_64-unknown-linux-gnu (flags: my_flag)
+       "     |      yes         all             x86_64-unknown-linux-gnu
+       "     |      yes         all     x86_64-unknown-linux-gnu (flags: my_flag)
+
+  on the target platform, feature set extra was built by:
+
+      two    |       no         none            x86_64-unknown-linux-gnu
+       "     |       no         none    x86_64-unknown-linux-gnu (flags: my_flag)
+       "     |       no       default           x86_64-unknown-linux-gnu
+       "     |       no       default   x86_64-unknown-linux-gnu (flags: my_flag)
+       "     |       no         all             x86_64-unknown-linux-gnu
+       "     |       no         all     x86_64-unknown-linux-gnu (flags: my_flag)
+       "     |      yes         none            x86_64-unknown-linux-gnu
+       "     |      yes         none    x86_64-unknown-linux-gnu (flags: my_flag)
+       "     |      yes       default           x86_64-unknown-linux-gnu
+       "     |      yes       default   x86_64-unknown-linux-gnu (flags: my_flag)
+       "     |      yes         all             x86_64-unknown-linux-gnu
+       "     |      yes         all     x86_64-unknown-linux-gnu (flags: my_flag)
+
+for dependency path+file://[WORKSPACE]/flag-dep#0.1.0:
+
+         package        |  include dev?  features                  platform
+
+  on the target platform, feature set (no features) was built by:
+
+           one          |       no         none    x86_64-unknown-linux-gnu (flags: my_flag)
+            "           |       no       default   x86_64-unknown-linux-gnu (flags: my_flag)
+            "           |       no         all     x86_64-unknown-linux-gnu (flags: my_flag)
+            "           |      yes         none    x86_64-unknown-linux-gnu (flags: my_flag)
+            "           |      yes       default   x86_64-unknown-linux-gnu (flags: my_flag)
+            "           |      yes         all     x86_64-unknown-linux-gnu (flags: my_flag)
+
+  on the target platform, feature set extra was built by:
+
+           two          |       no         none    x86_64-unknown-linux-gnu (flags: my_flag)
+            "           |       no       default   x86_64-unknown-linux-gnu (flags: my_flag)
+            "           |       no         all     x86_64-unknown-linux-gnu (flags: my_flag)
+            "           |      yes         none    x86_64-unknown-linux-gnu (flags: my_flag)
+            "           |      yes       default   x86_64-unknown-linux-gnu (flags: my_flag)
+            "           |      yes         all     x86_64-unknown-linux-gnu (flags: my_flag)
+    post-compute fixup  |       -           -              x86_64-unknown-linux-gnu
+
+

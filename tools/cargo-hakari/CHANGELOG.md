@@ -8,6 +8,37 @@ All notable changes to this project will be documented in this file.
 This release has a few bugfixes to hakari output. If you check for `cargo hakari
 generate --diff` in CI, it may fail until you regenerate the workspace-hack.
 
+### Added
+
+- `platforms` in `hakari.toml` now supports custom `--cfg` flags and target
+  features ([#850](https://github.com/guppy-rs/guppy/issues/850)). To
+  set these options, define a platform as a table rather than as a triple string.
+  For example, to unify features for builds both with and without
+  `--cfg tracing_unstable`:
+
+  ```toml
+  platforms = [
+      "x86_64-unknown-linux-gnu",
+      { triple = "x86_64-unknown-linux-gnu", flags = ["tracing_unstable"] },
+  ]
+  ```
+
+  Along with `triple`, a platform's table can have:
+
+  - `flags`, which are written without the `--cfg`. Flags that have a value are
+    also supported, such as `flags = ['getrandom_backend="custom"']`.
+  - `target-features`, a list of the target features that are on in your builds.
+    The list must be complete, including the ones that Rust turns on by default.
+  - `debug-assertions = false`, if your `RUSTFLAGS` turn off debug assertions.
+
+  `cargo hakari` assumes that these options apply to everything in your build.
+  If you pass in `--target` to Cargo, they don't apply to proc macros, build
+  scripts, and their dependencies, so you'll need a second entry for the same
+  triple. For what to put in it, see the documentation for `platforms`.
+
+  `cargo hakari explain` and `cargo hakari verify` now show the flags and target
+  features of each platform, and whether its debug assertions are off.
+
 ### Changed
 
 - Builtin targets updated to Rust 1.99.

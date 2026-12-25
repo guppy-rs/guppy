@@ -1,0 +1,8 @@
+error: failed to deserialize Hakari config at [WORKSPACE]/workspace/.config/hakari.toml
+  caused by:
+  - TOML parse error at line 6, column 5
+      |
+    6 |     { triple = "x86_64-unknown-linux-gnu", target-features = ["+sse2,+avx"] },
+      |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    platform `x86_64-unknown-linux-gnu` has invalid target feature `+sse2,+avx`: `target-features` must be a list with the name of every target feature that's on, such as `sse2`, without `+` or `-`, or the string "all" or "unknown" instead of a list (to see which target features are on, run `rustc --print=cfg` with your `--target` and `-C` options)
+
