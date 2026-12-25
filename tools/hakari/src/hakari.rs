@@ -4,6 +4,7 @@
 use crate::{
     CargoTomlError, HakariCargoToml, TomlOutError,
     explain::HakariExplain,
+    platforms::{InputPlatform, InputPlatformIdx, OutputPlatform, OutputPlatformIdx, PlatformMap},
     registry::Registry,
     toml_name_map,
     toml_out::{HakariOutputOptions, TomlNameEntry, write_toml},
@@ -35,7 +36,7 @@ use std::{
 pub struct HakariBuilder<'g> {
     graph: DebugIgnore<&'g PackageGraph>,
     hakari_package: Option<PackageMetadata<'g>>,
-    pub(crate) platforms: Vec<Arc<Platform>>,
+    pub(crate) platforms: PlatformMap,
     resolver: CargoResolverVersion,
     pub(crate) verify_mode: bool,
     pub(crate) traversal_excludes: HashSet<&'g PackageId>,
@@ -74,7 +75,7 @@ impl<'g> HakariBuilder<'g> {
         Ok(Self {
             graph: DebugIgnore(graph),
             hakari_package,
-            platforms: vec![],
+            platforms: PlatformMap::default(),
             resolver: CargoResolverVersion::V2,
             verify_mode: false,
             traversal_excludes: HashSet::new(),
@@ -137,17 +138,20 @@ impl<'g> HakariBuilder<'g> {
         &mut self,
         platforms: impl IntoIterator<Item = impl Into<Cow<'static, str>>>,
     ) -> Result<&mut Self, TargetSpecError> {
-        self.platforms = platforms
+        let platforms = platforms
             .into_iter()
             .map(|s| Ok(Arc::new(Platform::new(s.into(), TargetFeatures::Unknown)?)))
             .collect::<Result<Vec<_>, _>>()?;
+        self.platforms = PlatformMap::new(platforms);
         Ok(self)
     }
 
     /// Returns the platforms set through `set_platforms`, or an empty list if no platforms are
     /// set.
     pub fn platforms(&self) -> impl ExactSizeIterator<Item = &str> + '_ {
-        self.platforms.iter().map(|platform| platform.triple_str())
+        self.platforms
+            .inputs()
+            .map(|(_, platform)| platform.triple_str())
     }
 
     /// Sets the Cargo resolver version.
@@ -468,6 +472,7 @@ mod summaries {
                     Ok(platform.into())
                 })
                 .collect::<Result<Vec<_>, _>>()?;
+            let platforms = PlatformMap::new(platforms);
 
             let registries: BiHashMap<_, ahash::RandomState> = summary
                 .registries
@@ -660,9 +665,12 @@ pub enum WorkspaceHackLineStyle {
 /// A key representing a platform and host/target. Returned by `Hakari`.
 #[derive(Copy, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct OutputKey {
-    /// The index of the build platform for this key, or `None` if the computation was done in a
-    /// platform-independent manner.
-    pub platform_idx: Option<usize>,
+    /// The output platform for this key, or `Always` if the computation was
+    /// done in a platform-independent manner.
+    ///
+    /// There is one output platform per distinct triple. To obtain the triple,
+    /// use [`Hakari::output_triple`].
+    pub platform: OutputPlatform,
 
     /// The build platform: target or host.
     pub build_platform: BuildPlatform,
@@ -699,6 +707,25 @@ impl<'g> Hakari<'g> {
     /// Returns the `HakariBuilder` used to create this instance.
     pub fn builder(&self) -> &HakariBuilder<'g> {
         &self.builder
+    }
+
+    /// Returns the platform that an index in this instance's `computed_map`
+    /// refers to. The index is expected to have come from this instance.
+    ///
+    /// Returns `None` if the index is out of range.
+    pub fn input_platform(&self, idx: InputPlatformIdx) -> Option<&Platform> {
+        self.builder
+            .platforms
+            .input_platform(idx)
+            .map(|platform| platform.as_ref())
+    }
+
+    /// Returns the target triple that an index in this instance's `output_map`
+    /// refers to. The index is expected to have come from this instance.
+    ///
+    /// Returns `None` if the index is out of range.
+    pub fn output_triple(&self, idx: OutputPlatformIdx) -> Option<&str> {
+        self.builder.platforms.output_triple(idx)
     }
 
     /// Returns the *structural excludes*: third-party packages that depend on
@@ -810,16 +837,11 @@ impl<'g> Hakari<'g> {
     fn build(builder: HakariBuilder<'g>) -> Self {
         let graph = *builder.graph;
         let mut computed_map_build = ComputedMapBuild::new(&builder);
-        let platform_specs: Vec<_> = builder
-            .platforms
-            .iter()
-            .map(|platform| PlatformSpec::from(platform.clone()))
-            .collect();
 
         let unify_target_host = builder.unify_target_host.to_impl(graph);
 
         // Collect all the dependencies that need to be unified, by platform and build type.
-        let mut map_build: OutputMapBuild<'g> = OutputMapBuild::new(graph);
+        let mut map_build = OutputMapBuild::new(graph, &builder.platforms);
         map_build.insert_all(
             computed_map_build.iter(),
             builder.output_single_feature,
@@ -832,16 +854,22 @@ impl<'g> Hakari<'g> {
             // extra features that need to be considered.
             loop {
                 let mut add_extra = HashSet::new();
-                for (output_key, features) in map_build.iter_feature_sets() {
-                    let initials_platform = match output_key.build_platform {
+                for (input, initials_build_platform, features) in map_build.iter_feature_sets() {
+                    let initials_platform = match initials_build_platform {
                         BuildPlatform::Target => InitialsPlatform::Standard,
                         BuildPlatform::Host => InitialsPlatform::Host,
                     };
 
                     let mut cargo_opts = CargoOptions::new();
-                    let platform_spec = match output_key.platform_idx {
-                        Some(idx) => platform_specs[idx].clone(),
-                        None => PlatformSpec::Always,
+                    let platform_spec = match input {
+                        InputPlatform::Platform(idx) => {
+                            let platform = builder
+                                .platforms
+                                .input_platform(idx)
+                                .expect("feature sets' platforms are from this builder");
+                            PlatformSpec::from(platform.clone())
+                        }
+                        InputPlatform::Always => PlatformSpec::Always,
                     };
                     // Third-party dependencies are built without including dev.
                     cargo_opts
@@ -869,26 +897,20 @@ impl<'g> Hakari<'g> {
                             // This is "get or insert" because we could be adding whole new
                             // dependencies here rather than just new features to existing
                             // dependencies.
-                            let v_mut = computed_map_build
-                                .get_or_insert_mut(output_key.platform_idx, dep_id);
-
-                            // Is it already present in the output?
-                            let new_key = OutputKey {
-                                platform_idx: output_key.platform_idx,
-                                build_platform,
-                            };
-
-                            if map_build.is_inserted(new_key, dep_id) {
-                                continue;
-                            }
+                            let v_mut = computed_map_build.get_or_insert_mut(input, dep_id);
 
                             let this_list: BTreeSet<_> = feature_list.named_features().collect();
+
+                            // Skip dependencies that the output already covers.
+                            if map_build.is_settled(input, build_platform, dep_id, &this_list) {
+                                continue;
+                            }
 
                             let already_present = v_mut.contains(build_platform, &this_list);
                             if !already_present {
                                 // The feature list added by this dependency is non-unique.
                                 v_mut.mark_fixed_up(build_platform, this_list);
-                                add_extra.insert((output_key.platform_idx, dep_id));
+                                add_extra.insert((input, dep_id));
                             }
                         }
                     }
@@ -899,11 +921,11 @@ impl<'g> Hakari<'g> {
                 }
 
                 map_build.insert_all(
-                    add_extra.iter().map(|&(platform_idx, dep_id)| {
+                    add_extra.iter().map(|&(input, dep_id)| {
                         let v = computed_map_build
-                            .get(platform_idx, dep_id)
+                            .get(input, dep_id)
                             .expect("full value should be present");
-                        (platform_idx, dep_id, v)
+                        (input, dep_id, v)
                     }),
                     builder.output_single_feature,
                     unify_target_host,
@@ -945,15 +967,19 @@ pub type OutputMap<'g> =
 
 /// The map of all build results computed by Hakari.
 ///
-/// The keys are the platform index and the dependency's package ID, and the values are
-/// [`ComputedValue`](ComputedValue) instances that represent the different feature sets this
-/// dependency is built with on both the host and target platforms.
+/// The keys are the input platform and the dependency's package ID, and the
+/// values are [`ComputedValue`](ComputedValue) instances that represent the
+/// different feature sets this dependency is built with on both the host and
+/// target platforms.
+///
+/// The platform is `Always` for the platform-independent computation. Otherwise,
+/// use `Hakari::input_platform` to get the platform.
 ///
 /// The values that are most interesting are the ones where maps have two elements or more: they
 /// indicate dependencies with features that need to be unified.
 ///
 /// This is an alias for the type of [`Hakari::computed_map`](Hakari::computed_map).
-pub type ComputedMap<'g> = BTreeMap<(Option<usize>, &'g PackageId), ComputedValue<'g>>;
+pub type ComputedMap<'g> = BTreeMap<(InputPlatform, &'g PackageId), ComputedValue<'g>>;
 
 /// The values of a [`ComputedMap`](ComputedMap).
 ///
@@ -1094,27 +1120,28 @@ impl<'g, 'b> ComputedMapBuild<'g, 'b> {
         ];
 
         // Features for the "always" platform spec.
-        let always_features = features_include_dev
-            .iter()
-            .map(|&(features, include_dev)| (None, PlatformSpec::Always, features, include_dev));
+        let always_features = features_include_dev.iter().map(|&(features, include_dev)| {
+            (
+                InputPlatform::Always,
+                PlatformSpec::Always,
+                features,
+                include_dev,
+            )
+        });
 
         // Features for specified platforms.
         let specified_features =
             features_include_dev
                 .iter()
                 .flat_map(|&(features, include_dev)| {
-                    builder
-                        .platforms
-                        .iter()
-                        .enumerate()
-                        .map(move |(idx, platform)| {
-                            (
-                                Some(idx),
-                                PlatformSpec::from(platform.clone()),
-                                features,
-                                include_dev,
-                            )
-                        })
+                    builder.platforms.inputs().map(move |(idx, platform)| {
+                        (
+                            InputPlatform::Platform(idx),
+                            PlatformSpec::from(platform.clone()),
+                            features,
+                            include_dev,
+                        )
+                    })
                 });
         let platforms_features: Vec<_> = always_features.chain(specified_features).collect();
 
@@ -1130,7 +1157,7 @@ impl<'g, 'b> ComputedMapBuild<'g, 'b> {
             .into_par_iter()
             // The cargo_set computation in the inner iterator is the most expensive part of the
             // process, so use flat_map instead of flat_map_iter.
-            .flat_map(|(idx, platform_spec, feature_filter, include_dev)| {
+            .flat_map(|(input, platform_spec, feature_filter, include_dev)| {
                 let mut cargo_options = CargoOptions::new();
                 cargo_options
                     .set_include_dev(include_dev)
@@ -1165,7 +1192,7 @@ impl<'g, 'b> ComputedMapBuild<'g, 'b> {
                                 let features: BTreeSet<&'g str> =
                                     feature_list.named_features().collect();
                                 Some((
-                                    idx,
+                                    input,
                                     build_platform,
                                     dep.id(),
                                     features,
@@ -1178,7 +1205,7 @@ impl<'g, 'b> ComputedMapBuild<'g, 'b> {
 
                     let mut map = ComputedMap::new();
                     for (
-                        platform_idx,
+                        input,
                         build_platform,
                         package_id,
                         features,
@@ -1188,7 +1215,7 @@ impl<'g, 'b> ComputedMapBuild<'g, 'b> {
                     ) in values
                     {
                         // Accumulate the features and package for each key.
-                        map.entry((platform_idx, package_id)).or_default().insert(
+                        map.entry((input, package_id)).or_default().insert(
                             build_platform,
                             features,
                             package,
@@ -1215,30 +1242,24 @@ impl<'g, 'b> ComputedMapBuild<'g, 'b> {
         }
     }
 
-    fn get(
-        &self,
-        platform_idx: Option<usize>,
-        package_id: &'g PackageId,
-    ) -> Option<&ComputedValue<'g>> {
-        self.computed_map.get(&(platform_idx, package_id))
+    fn get(&self, input: InputPlatform, package_id: &'g PackageId) -> Option<&ComputedValue<'g>> {
+        self.computed_map.get(&(input, package_id))
     }
 
     fn get_or_insert_mut(
         &mut self,
-        platform_idx: Option<usize>,
+        input: InputPlatform,
         package_id: &'g PackageId,
     ) -> &mut ComputedValue<'g> {
-        self.computed_map
-            .entry((platform_idx, package_id))
-            .or_default()
+        self.computed_map.entry((input, package_id)).or_default()
     }
 
     fn iter<'a>(
         &'a self,
-    ) -> impl Iterator<Item = (Option<usize>, &'g PackageId, &'a ComputedValue<'g>)> + 'a {
+    ) -> impl Iterator<Item = (InputPlatform, &'g PackageId, &'a ComputedValue<'g>)> + 'a {
         self.computed_map
             .iter()
-            .map(move |(&(platform_idx, package_id), v)| (platform_idx, package_id, v))
+            .map(move |(&(input, package_id), v)| (input, package_id, v))
     }
 }
 
@@ -1499,27 +1520,80 @@ impl<'g, 'a> ValueDescribe<'g, 'a> {
 }
 
 #[derive(Debug)]
-struct OutputMapBuild<'g> {
+struct OutputMapBuild<'g, 'b> {
     graph: &'g PackageGraph,
+    platforms: &'b PlatformMap,
     output_map: OutputMap<'g>,
+    // The dependencies that hakari has added to the output, and the input platform
+    // whose simulated builds led to each one.
+    inserted_by: HashSet<(InputPlatform, BuildPlatform, &'g PackageId)>,
 }
 
-impl<'g> OutputMapBuild<'g> {
-    fn new(graph: &'g PackageGraph) -> Self {
+impl<'g, 'b> OutputMapBuild<'g, 'b> {
+    fn new(graph: &'g PackageGraph, platforms: &'b PlatformMap) -> Self {
         Self {
             graph,
+            platforms,
             output_map: OutputMap::new(),
+            inserted_by: HashSet::new(),
         }
     }
 
-    fn is_inserted(&self, output_key: OutputKey, package_id: &'g PackageId) -> bool {
-        match self.output_map.get(&output_key) {
-            Some(inner_map) => inner_map.contains_key(package_id),
-            None => false,
+    /// Returns true if hakari is done with `package_id`, and can skip it in
+    /// this iteration of the fixpoint loop.
+    ///
+    /// For example, say `platforms` lists x86_64 Linux twice: once without any
+    /// options, and once with `--cfg tokio_unstable`. Cargo only allows one
+    /// `[target.x86_64-unknown-linux-gnu]` section, so hakari performs a union
+    /// and puts the results for both platforms there. Suppose that so far, it
+    /// has added:
+    ///
+    /// * `tokio` with `fs` and `net`, because of builds with `tokio_unstable`.
+    /// * `api-client` with `json`, because of builds without it.
+    ///
+    /// Hakari now simulates building that section with `tokio_unstable`. With
+    /// that flag, `api-client` turns on `tokio`'s `tracing` feature, so `tokio`
+    /// is built with `fs`, `net`, and `tracing`. The section doesn't have
+    /// `tracing` yet, so this returns false, and hakari adds it.
+    ///
+    /// In the next iteration, the section has all three features, so this returns
+    /// true.
+    fn is_settled(
+        &self,
+        input: InputPlatform,
+        build_platform: BuildPlatform,
+        package_id: &'g PackageId,
+        features: &BTreeSet<&'g str>,
+    ) -> bool {
+        if !self
+            .inserted_by
+            .contains(&(input, build_platform, package_id))
+        {
+            return false;
+        }
+
+        // Other input platforms can add packages to a shared output triple that
+        // turn on more features of this dependency. If that only happens on one
+        // of the target and the host, the two have to be unified again.
+        //
+        // The same thing can happen if the output *isn't* shared, but in that
+        // case we don't add the extra features. This is a bug that will
+        // probably have to wait for a new dep format version.
+        if !self.platforms.shares_output(input) {
+            return true;
+        }
+        let output_key = self.output_key(input, build_platform);
+        self.get(output_key, package_id)
+            .is_some_and(|(_, output_features)| features.is_subset(output_features))
+    }
+
+    fn output_key(&self, input: InputPlatform, build_platform: BuildPlatform) -> OutputKey {
+        OutputKey {
+            platform: self.platforms.output_for_input(input),
+            build_platform,
         }
     }
 
-    #[allow(dead_code)]
     fn get(
         &self,
         output_key: OutputKey,
@@ -1533,19 +1607,19 @@ impl<'g> OutputMapBuild<'g> {
 
     fn insert_all<'a>(
         &mut self,
-        values: impl IntoIterator<Item = (Option<usize>, &'g PackageId, &'a ComputedValue<'g>)>,
+        values: impl IntoIterator<Item = (InputPlatform, &'g PackageId, &'a ComputedValue<'g>)>,
         output_single_feature: bool,
         unify_target_host: UnifyTargetHostImpl,
     ) where
         'g: 'a,
     {
-        for (platform_idx, dep_id, v) in values {
+        for (input, dep_id, v) in values {
             let describe = v.describe();
             describe.insert(
                 output_single_feature,
                 unify_target_host,
                 |build_platform, inner| {
-                    self.insert_inner(platform_idx, build_platform, dep_id, inner);
+                    self.insert_inner(input, build_platform, dep_id, inner);
                 },
             );
         }
@@ -1553,15 +1627,13 @@ impl<'g> OutputMapBuild<'g> {
 
     fn insert_inner(
         &mut self,
-        platform_idx: Option<usize>,
+        input: InputPlatform,
         build_platform: BuildPlatform,
         package_id: &'g PackageId,
         inner: &ComputedInnerMap<'g>,
     ) {
-        let output_key = OutputKey {
-            platform_idx,
-            build_platform,
-        };
+        self.inserted_by.insert((input, build_platform, package_id));
+        let output_key = self.output_key(input, build_platform);
         self.insert(
             output_key,
             package_id,
@@ -1586,20 +1658,24 @@ impl<'g> OutputMapBuild<'g> {
         inner.extend(features);
     }
 
-    fn iter_feature_sets<'a>(&'a self) -> impl Iterator<Item = (OutputKey, FeatureSet<'g>)> + 'a {
-        self.output_map.iter().map(move |(&output_key, deps)| {
+    fn iter_feature_sets<'a>(
+        &'a self,
+    ) -> impl Iterator<Item = (InputPlatform, BuildPlatform, FeatureSet<'g>)> + 'a {
+        self.output_map.iter().flat_map(move |(output_key, deps)| {
             let feature_ids = deps.iter().flat_map(|(&package_id, (_, features))| {
                 features
                     .iter()
                     .map(move |&feature| FeatureId::new(package_id, FeatureLabel::Named(feature)))
             });
-            (
-                output_key,
-                self.graph
-                    .feature_graph()
-                    .resolve_ids(feature_ids)
-                    .expect("specified feature IDs are valid"),
-            )
+            let feature_set = self
+                .graph
+                .feature_graph()
+                .resolve_ids(feature_ids)
+                .expect("specified feature IDs are valid");
+            self.platforms
+                .inputs_for_output(output_key.platform)
+                .into_iter()
+                .map(move |input| (input, output_key.build_platform, feature_set.clone()))
         })
     }
 
@@ -1612,7 +1688,7 @@ impl<'g> OutputMapBuild<'g> {
         // Remove all features that are already unified in the "always" set.
         for &build_platform in BuildPlatform::VALUES {
             let always_key = OutputKey {
-                platform_idx: None,
+                platform: OutputPlatform::Always,
                 build_platform,
             };
 
@@ -1762,7 +1838,11 @@ impl UnifyTargetHost {
 mod tests {
     use super::*;
     use crate::UnifyTargetHost;
+    use camino::Utf8Path;
+    use camino_tempfile::Utf8TempDir;
     use fixtures::json::*;
+    use guppy::MetadataCommand;
+    use std::fs;
 
     #[test]
     fn unify_target_host_auto() {
@@ -1820,7 +1900,7 @@ mod tests {
         // over the output feature sets, so ensure the corresponding packages
         // are present in the output map.
         let target_key = OutputKey {
-            platform_idx: None,
+            platform: OutputPlatform::Always,
             build_platform: BuildPlatform::Target,
         };
         let output_ids: BTreeSet<&PackageId> =
@@ -1836,12 +1916,12 @@ mod tests {
             );
         }
 
-        for &(platform_idx, package_id) in hakari.computed_map.keys() {
+        for &(input, package_id) in hakari.computed_map.keys() {
             let package = graph.metadata(package_id).expect("package is in the graph");
             assert!(
                 !package.in_workspace(),
                 "the computed map only has third-party packages, but {} \
-                 is a workspace member (platform_idx: {platform_idx:?})",
+                 is a workspace member (input platform: {input:?})",
                 package.name()
             );
         }
@@ -1923,11 +2003,11 @@ mod tests {
         }
 
         let target_key = OutputKey {
-            platform_idx: None,
+            platform: OutputPlatform::Always,
             build_platform: BuildPlatform::Target,
         };
         let host_key = OutputKey {
-            platform_idx: None,
+            platform: OutputPlatform::Always,
             build_platform: BuildPlatform::Host,
         };
         let output_keys: BTreeSet<OutputKey> = hakari.output_map.keys().copied().collect();
@@ -2010,7 +2090,7 @@ mod tests {
         );
 
         let target_key = OutputKey {
-            platform_idx: None,
+            platform: OutputPlatform::Always,
             build_platform: BuildPlatform::Target,
         };
         let target_map = &hakari.output_map[&target_key];
@@ -2098,5 +2178,452 @@ mod tests {
             .hakari_package()
             .expect("hakari-reverse-dep fixture names a hakari package");
         HakariBuilder::new(fixture.graph(), Some(hakari_id)).expect("hakari builder is created")
+    }
+
+    // --- Input platforms that share a triple ---
+
+    const SHARED_TRIPLE: &str = "x86_64-unknown-linux-gnu";
+
+    #[test]
+    fn shared_output_simulated_on_input_that_added_nothing() {
+        // * With `my_flag`:
+        //   * `leaf` is built both with and without `y`, so hakari adds it to
+        //     the output with `y`.
+        //   * `x` is always built with `p`.
+        // * Without `my_flag`:
+        //   * `leaf` isn't built at all.
+        //   * `x` is always built with `p`.
+        //
+        // At this point, only `leaf` needs to be in the output. But Cargo can't
+        // limit a `[target.<triple>]` section to builds with `my_flag`, so
+        // `leaf` is now built without `my_flag` too. There, its `y` feature
+        // turns on `x` without `p`:
+        //
+        // * Building `one` builds `x` with `p`, because `one` asks for it.
+        // * Building `two` builds `x` without `p`, because only `leaf` asks for
+        //   `x`.
+        //
+        // So hakari must add `x` with `p` to the output as well. It can only
+        // find that out by simulating the output without `my_flag`.
+        let workspace = TempWorkspace::new(
+            &[
+                (
+                    "leaf",
+                    r#"
+                    [features]
+                    y = ["dep:x"]
+
+                    [dependencies]
+                    x = { path = "../x", optional = true }
+
+                    [target.'cfg(my_flag)'.dependencies]
+                    x = { path = "../x", optional = true, features = ["p"] }
+                    "#,
+                ),
+                (
+                    "x",
+                    r#"
+                    [features]
+                    p = []
+                    "#,
+                ),
+            ],
+            &[
+                (
+                    "one",
+                    r#"
+                    [dependencies]
+                    x = { path = "../../third-party/x", features = ["p"] }
+
+                    [target.'cfg(my_flag)'.dependencies]
+                    leaf = { path = "../../third-party/leaf", features = ["y"] }
+                    "#,
+                ),
+                (
+                    "two",
+                    r#"
+                    [target.'cfg(my_flag)'.dependencies]
+                    leaf = { path = "../../third-party/leaf" }
+                    "#,
+                ),
+            ],
+        );
+        workspace.assert_output_verifies(
+            &[None, Some("my_flag")],
+            &[OutputSection {
+                triple: Some(SHARED_TRIPLE),
+                build_platform: BuildPlatform::Target,
+                packages: BTreeMap::from([
+                    ("leaf", BTreeSet::from(["y"])),
+                    ("x", BTreeSet::from(["p"])),
+                ]),
+            }],
+        );
+    }
+
+    #[test]
+    fn shared_output_gains_features_from_every_input() {
+        // * With `flag_a`:
+        //   * `one` builds `x` with `p`, and `two` builds it with `q`, so
+        //     hakari adds `x` to the output with `p` and `q`.
+        // * With `flag_b`:
+        //   * `one` builds `x` with `r`.
+        //   * `two` doesn't build `x` at all.
+        //
+        // At this point, `x` is only in the output because of `flag_a`. But
+        // Cargo can't limit a `[target.<triple>]` section to builds with
+        // `flag_a`, so the output's `p` and `q` now apply with `flag_b` too:
+        //
+        // * Building `one` builds `x` with `p`, `q`, and `r`, because `one`
+        //   still asks for `r`.
+        // * Building `two` builds `x` with `p` and `q`, because only the output
+        //   asks for `x`.
+        //
+        // So hakari must add `r` to the output as well.
+        let workspace = TempWorkspace::new(
+            &[(
+                "x",
+                r#"
+                [features]
+                p = []
+                q = []
+                r = []
+                "#,
+            )],
+            &[
+                (
+                    "one",
+                    r#"
+                    [target.'cfg(flag_a)'.dependencies]
+                    x = { path = "../../third-party/x", features = ["p"] }
+
+                    [target.'cfg(flag_b)'.dependencies]
+                    x = { path = "../../third-party/x", features = ["r"] }
+                    "#,
+                ),
+                (
+                    "two",
+                    r#"
+                    [target.'cfg(flag_a)'.dependencies]
+                    x = { path = "../../third-party/x", features = ["q"] }
+                    "#,
+                ),
+            ],
+        );
+        workspace.assert_output_verifies(
+            &[Some("flag_a"), Some("flag_b")],
+            &[OutputSection {
+                triple: Some(SHARED_TRIPLE),
+                build_platform: BuildPlatform::Target,
+                packages: BTreeMap::from([("x", BTreeSet::from(["p", "q", "r"]))]),
+            }],
+        );
+    }
+
+    #[test]
+    fn shared_output_gains_features_through_another_input() {
+        // * On every platform:
+        //   * `one` builds `x` without `q`, and `two` builds it with `q`, so
+        //     hakari adds `x` with `q` to the output. The workspace has proc
+        //     macros, so hakari adds it for both the target and the host.
+        // * With `flag_b`:
+        //   * `mac-one` builds `leaf` without `y`, and `mac-two` builds it with
+        //     `y`. Both are proc macros, so hakari adds `leaf` with `y` to the
+        //     output, but only for the host.
+        // * With `flag_a`:
+        //   * `leaf` isn't built at all.
+        //
+        // At this point, `x` has the same features on the target and the host.
+        // But Cargo can't limit a `[target.<triple>]` section to builds with
+        // `flag_b`, so `leaf` is now built with `flag_a` too. There, `leaf`
+        // turns on `x`'s `r` feature:
+        //
+        // * On the host, `x` is built with `q` and `r`.
+        // * On the target, `x` is built with `q`, because `leaf` isn't there.
+        //
+        // So hakari must add `r` for both the target and the host, even though
+        // it already added `x` because of builds with `flag_a`.
+        let workspace = TempWorkspace::new(
+            &[
+                (
+                    "leaf",
+                    r#"
+                    [features]
+                    y = []
+
+                    [target.'cfg(flag_a)'.dependencies]
+                    x = { path = "../x", features = ["r"] }
+                    "#,
+                ),
+                (
+                    "via-q",
+                    r#"
+                    [dependencies]
+                    x = { path = "../x", features = ["q"] }
+                    "#,
+                ),
+                (
+                    "x",
+                    r#"
+                    [features]
+                    q = []
+                    r = []
+                    "#,
+                ),
+            ],
+            &[
+                (
+                    "mac-one",
+                    r#"
+                    [lib]
+                    proc-macro = true
+
+                    [target.'cfg(flag_b)'.dependencies]
+                    leaf = { path = "../../third-party/leaf" }
+                    "#,
+                ),
+                (
+                    "mac-two",
+                    r#"
+                    [lib]
+                    proc-macro = true
+
+                    [target.'cfg(flag_b)'.dependencies]
+                    leaf = { path = "../../third-party/leaf", features = ["y"] }
+                    "#,
+                ),
+                (
+                    "one",
+                    r#"
+                    [dependencies]
+                    x = { path = "../../third-party/x" }
+                    "#,
+                ),
+                (
+                    "two",
+                    r#"
+                    [dependencies]
+                    via-q = { path = "../../third-party/via-q" }
+                    "#,
+                ),
+            ],
+        );
+        workspace.assert_output_verifies(
+            &[Some("flag_a"), Some("flag_b")],
+            &[
+                OutputSection {
+                    triple: None,
+                    build_platform: BuildPlatform::Target,
+                    packages: BTreeMap::from([("x", BTreeSet::from(["q"]))]),
+                },
+                OutputSection {
+                    triple: None,
+                    build_platform: BuildPlatform::Host,
+                    packages: BTreeMap::from([("x", BTreeSet::from(["q"]))]),
+                },
+                OutputSection {
+                    triple: Some(SHARED_TRIPLE),
+                    build_platform: BuildPlatform::Target,
+                    packages: BTreeMap::from([("x", BTreeSet::from(["r"]))]),
+                },
+                OutputSection {
+                    triple: Some(SHARED_TRIPLE),
+                    build_platform: BuildPlatform::Host,
+                    packages: BTreeMap::from([
+                        ("leaf", BTreeSet::from(["y"])),
+                        ("x", BTreeSet::from(["r"])),
+                    ]),
+                },
+            ],
+        );
+    }
+
+    #[test]
+    fn different_features_across_inputs_not_unified() {
+        // * With `flag_a`, `one` builds `x` with `p`.
+        // * With `flag_b`, `one` builds `x` with `q`.
+        //
+        // `x` is built with two different sets of features, but never on the
+        // same platform. So there's nothing to unify, even though both
+        // platforms have the same triple.
+        let workspace = TempWorkspace::new(
+            &[(
+                "x",
+                r#"
+                [features]
+                p = []
+                q = []
+                "#,
+            )],
+            &[(
+                "one",
+                r#"
+                [target.'cfg(flag_a)'.dependencies]
+                x = { path = "../../third-party/x", features = ["p"] }
+
+                [target.'cfg(flag_b)'.dependencies]
+                x = { path = "../../third-party/x", features = ["q"] }
+                "#,
+            )],
+        );
+        let flags = [Some("flag_a"), Some("flag_b")];
+        let graph = workspace.graph();
+        let hakari = shared_triple_builder(&graph, &flags).compute();
+        let computed: Vec<_> = hakari
+            .computed_map
+            .iter()
+            .map(|(&(input, package_id), value)| {
+                let platform_flags: Option<Vec<_>> = match input {
+                    InputPlatform::Always => None,
+                    InputPlatform::Platform(idx) => {
+                        let platform = hakari.input_platform(idx).expect("index is valid");
+                        Some(platform.flags().collect())
+                    }
+                };
+                let package = graph.metadata(package_id).expect("package is in the graph");
+                let feature_sets: Vec<_> = value.target_inner.keys().cloned().collect();
+                (platform_flags, package.name(), feature_sets)
+            })
+            .collect();
+        assert_eq!(
+            computed,
+            [
+                (Some(vec!["flag_a"]), "x", vec![BTreeSet::from(["p"])]),
+                (Some(vec!["flag_b"]), "x", vec![BTreeSet::from(["q"])]),
+            ],
+            "x is built one way on each input platform"
+        );
+
+        workspace.assert_output_verifies(&flags, &[]);
+    }
+
+    /// One dependency section of the generated output.
+    #[derive(Debug, Eq, PartialEq)]
+    struct OutputSection<'a> {
+        /// `None` if not a `[target.<triple>]` section.
+        triple: Option<&'a str>,
+        build_platform: BuildPlatform,
+        /// Package names, and the features listed for each.
+        packages: BTreeMap<&'a str, BTreeSet<&'a str>>,
+    }
+
+    struct TempWorkspace {
+        dir: Utf8TempDir,
+    }
+
+    impl TempWorkspace {
+        fn new(third_party: &[(&str, &str)], members: &[(&str, &str)]) -> Self {
+            let dir = Utf8TempDir::with_prefix("hakari-").expect("temp dir created");
+            for (name, manifest) in third_party {
+                write_package(&dir.path().join("third-party").join(name), name, manifest);
+            }
+            let root = dir.path().join("workspace");
+            for (name, manifest) in members {
+                write_package(&root.join(name), name, manifest);
+            }
+            write_package(&root.join("workspace-hack"), "workspace-hack", "");
+            fs::write(
+                root.join("Cargo.toml"),
+                "[workspace]\nresolver = \"2\"\nmembers = [\"*\"]\n",
+            )
+            .expect("workspace manifest written");
+            Self { dir }
+        }
+
+        fn graph(&self) -> PackageGraph {
+            MetadataCommand::new()
+                .manifest_path(self.dir.path().join("workspace/Cargo.toml"))
+                .build_graph()
+                .expect("package graph built")
+        }
+
+        /// Runs hakari with one platform for each element of `flags`, all with
+        /// the same triple, and checks that the output matches `expected`. Then
+        /// writes the output to the workspace-hack, and checks that it passes
+        /// verification.
+        fn assert_output_verifies(
+            &self,
+            flags: &[Option<&'static str>],
+            expected: &[OutputSection<'_>],
+        ) {
+            let graph = self.graph();
+            let hakari = shared_triple_builder(&graph, flags).compute();
+
+            let actual: Vec<_> = hakari
+                .output_map
+                .iter()
+                .map(|(key, packages)| {
+                    let triple = match key.platform {
+                        OutputPlatform::Always => None,
+                        OutputPlatform::Platform(idx) => {
+                            Some(hakari.output_triple(idx).expect("index is valid"))
+                        }
+                    };
+                    let packages = packages
+                        .values()
+                        .map(|(package, features)| (package.name(), features.clone()))
+                        .collect();
+                    OutputSection {
+                        triple,
+                        build_platform: key.build_platform,
+                        packages,
+                    }
+                })
+                .collect();
+            assert_eq!(actual, expected, "the output matches");
+
+            let toml = hakari
+                .to_toml_string(&HakariOutputOptions::new())
+                .expect("TOML generated");
+            write_package(
+                &self.dir.path().join("workspace/workspace-hack"),
+                "workspace-hack",
+                &toml,
+            );
+            let graph = self.graph();
+            if let Err(errs) = shared_triple_builder(&graph, flags).verify() {
+                panic!(
+                    "generated workspace-hack verifies, but these packages failed: {:?}\n{toml}",
+                    errs.dependency_ids
+                );
+            }
+        }
+    }
+
+    fn write_package(dir: &Utf8Path, name: &str, manifest: &str) {
+        fs::create_dir_all(dir.join("src")).expect("package directory created");
+        fs::write(dir.join("src/lib.rs"), "").expect("lib.rs written");
+        // Cargo (and therefore guppy) only considers build dependencies if
+        // there's a build script.
+        fs::write(dir.join("build.rs"), "fn main() {}\n").expect("build.rs written");
+        fs::write(
+            dir.join("Cargo.toml"),
+            format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n\n{manifest}"),
+        )
+        .expect("package manifest written");
+    }
+
+    fn shared_triple_builder<'g>(
+        graph: &'g PackageGraph,
+        flags: &[Option<&'static str>],
+    ) -> HakariBuilder<'g> {
+        let hakari_package = graph
+            .workspace()
+            .member_by_name("workspace-hack")
+            .expect("workspace-hack is a member");
+        let mut builder =
+            HakariBuilder::new(graph, Some(hakari_package.id())).expect("builder created");
+        builder.set_dep_format_version(DepFormatVersion::latest());
+        let platforms = flags
+            .iter()
+            .map(|flag| {
+                let mut platform =
+                    Platform::new(SHARED_TRIPLE, TargetFeatures::Unknown).expect("triple is known");
+                platform.add_flags(*flag);
+                Arc::new(platform)
+            })
+            .collect();
+        builder.platforms = PlatformMap::new(platforms);
+        builder
     }
 }

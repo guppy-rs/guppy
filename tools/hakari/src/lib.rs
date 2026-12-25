@@ -137,6 +137,7 @@ pub mod cli_ops;
 pub mod explain;
 mod hakari;
 mod helpers;
+mod platforms;
 #[cfg(feature = "proptest1")]
 mod proptest_helpers;
 mod registry;
@@ -156,8 +157,11 @@ pub mod internals {
     //!
     //! These are provided in case some post-processing needs to be done.
 
-    pub use crate::hakari::{
-        ComputedInnerMap, ComputedInnerValue, ComputedMap, ComputedValue, OutputKey, OutputMap,
+    pub use crate::{
+        hakari::{
+            ComputedInnerMap, ComputedInnerValue, ComputedMap, ComputedValue, OutputKey, OutputMap,
+        },
+        platforms::{InputPlatform, InputPlatformIdx, OutputPlatform, OutputPlatformIdx},
     };
 }
 
