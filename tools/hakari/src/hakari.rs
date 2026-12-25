@@ -851,12 +851,8 @@ impl<'g> Hakari<'g> {
         let unify_target_host = builder.unify_target_host.to_impl(graph);
 
         // Collect all the dependencies that need to be unified, by platform and build type.
-        let mut map_build = OutputMapBuild::new(graph, &builder.platforms);
-        map_build.insert_all(
-            computed_map_build.iter(),
-            builder.output_single_feature,
-            unify_target_host,
-        );
+        let mut map_build = OutputMapBuild::new(&builder);
+        map_build.insert_all(computed_map_build.iter(), unify_target_host);
 
         if !builder.output_single_feature {
             // Adding packages might cause different feature sets for some dependencies. Simulate
@@ -888,11 +884,8 @@ impl<'g> Hakari<'g> {
                 // the single section builds found nothing new. That way, the
                 // full platform builds only change the output if they find
                 // something that the single section builds can't.
-                let mut add_extra = computed_map_build.record_simulated_builds(
-                    &builder,
-                    &map_build,
-                    map_build.single_section_builds(),
-                );
+                let mut add_extra = computed_map_build
+                    .record_simulated_builds(&map_build, map_build.single_section_builds());
 
                 // With version 1 of the resolver, Cargo turns on the features
                 // listed in every `[target.<triple>]` section, no matter which
@@ -903,11 +896,8 @@ impl<'g> Hakari<'g> {
                 // fewer features than Cargo does, and hakari would add lines
                 // that aren't needed.
                 if add_extra.is_empty() && !resolver_ignores_platforms(builder.resolver) {
-                    add_extra = computed_map_build.record_simulated_builds(
-                        &builder,
-                        &map_build,
-                        map_build.full_platform_builds(&builder.final_excludes),
-                    );
+                    add_extra = computed_map_build
+                        .record_simulated_builds(&map_build, map_build.full_platform_builds());
                 }
 
                 if add_extra.is_empty() {
@@ -921,7 +911,6 @@ impl<'g> Hakari<'g> {
                             .expect("full value should be present");
                         (input, dep_id, v)
                     }),
-                    builder.output_single_feature,
                     unify_target_host,
                 );
             }
@@ -932,12 +921,7 @@ impl<'g> Hakari<'g> {
             computed_map,
             ..
         } = computed_map_build;
-        let output_map = map_build.finish(
-            &builder.final_excludes,
-            builder.dep_format_version,
-            builder.output_single_feature,
-            builder.resolver,
-        );
+        let output_map = map_build.finish();
 
         Self {
             builder,
@@ -1235,7 +1219,6 @@ impl<'g, 'b> ComputedMapBuild<'g, 'b> {
     /// are skipped.
     fn record_simulated_builds(
         &mut self,
-        builder: &HakariBuilder<'g>,
         map_build: &OutputMapBuild<'g, '_>,
         builds: impl IntoIterator<Item = SimulatedBuild<'g>>,
     ) -> HashSet<(InputPlatform, &'g PackageId)> {
@@ -1244,7 +1227,7 @@ impl<'g, 'b> ComputedMapBuild<'g, 'b> {
             let input = build.input;
             // Check the features for the simulated build to see if any further dependencies were
             // built with a different result and weren't included in the hakari map originally.
-            for ((build_platform, dep_id), features) in self.simulate(builder, build) {
+            for ((build_platform, dep_id), features) in self.simulate(map_build.builder, build) {
                 // This is "get or insert" because we could be adding whole new dependencies here
                 // rather than just new features to existing dependencies.
                 let v_mut = self.get_or_insert_mut(input, dep_id);
@@ -1608,8 +1591,7 @@ impl<'g, 'a> ValueDescribe<'g, 'a> {
 
 #[derive(Debug)]
 struct OutputMapBuild<'g, 'b> {
-    graph: &'g PackageGraph,
-    platforms: &'b PlatformMap,
+    builder: &'b HakariBuilder<'g>,
     output_map: OutputMap<'g>,
     // The dependencies that hakari has added to the output, and the input platform
     // whose simulated builds led to each one.
@@ -1617,10 +1599,9 @@ struct OutputMapBuild<'g, 'b> {
 }
 
 impl<'g, 'b> OutputMapBuild<'g, 'b> {
-    fn new(graph: &'g PackageGraph, platforms: &'b PlatformMap) -> Self {
+    fn new(builder: &'b HakariBuilder<'g>) -> Self {
         Self {
-            graph,
-            platforms,
+            builder,
             output_map: OutputMap::new(),
             inserted_by: HashSet::new(),
         }
@@ -1666,7 +1647,7 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
         // The same thing can happen if the output *isn't* shared, but in that
         // case we don't add the extra features. This is a bug that will
         // probably have to wait for a new dep format version.
-        if !self.platforms.shares_output(input) {
+        if !self.builder.platforms.shares_output(input) {
             return true;
         }
         let output_key = self.output_key(input, build_platform);
@@ -1676,7 +1657,7 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
 
     fn output_key(&self, input: InputPlatform, build_platform: BuildPlatform) -> OutputKey {
         OutputKey {
-            platform: self.platforms.output_for_input(input),
+            platform: self.builder.platforms.output_for_input(input),
             build_platform,
         }
     }
@@ -1695,7 +1676,6 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
     fn insert_all<'a>(
         &mut self,
         values: impl IntoIterator<Item = (InputPlatform, &'g PackageId, &'a ComputedValue<'g>)>,
-        output_single_feature: bool,
         unify_target_host: UnifyTargetHostImpl,
     ) where
         'g: 'a,
@@ -1703,7 +1683,7 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
         for (input, dep_id, v) in values {
             let describe = v.describe();
             describe.insert(
-                output_single_feature,
+                self.builder.output_single_feature,
                 unify_target_host,
                 |build_platform, inner| {
                     self.insert_inner(input, build_platform, dep_id, inner);
@@ -1735,7 +1715,7 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
         features: impl IntoIterator<Item = &'g str>,
     ) {
         let map = self.output_map.entry(output_key).or_default();
-        let graph = self.graph;
+        let graph = self.builder.graph();
         let (_, inner) = map.entry(package_id).or_insert_with(|| {
             (
                 graph.metadata(package_id).expect("valid package ID"),
@@ -1763,7 +1743,8 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
     fn single_section_builds(&self) -> impl Iterator<Item = SimulatedBuild<'g>> + '_ {
         self.output_map.keys().flat_map(move |&output_key| {
             let features = self.listed_features([output_key], &HashSet::new());
-            self.platforms
+            self.builder
+                .platforms
                 .inputs_for_output(output_key.platform)
                 .into_iter()
                 .map(move |input| SimulatedBuild {
@@ -1793,18 +1774,15 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
     /// We leave out the lines for packages in `final_excludes`, since hakari
     /// never writes them out. If we included them, hakari could add lines that
     /// are only needed because of lines which aren't in the output.
-    fn full_platform_builds(
-        &self,
-        final_excludes: &HashSet<&'g PackageId>,
-    ) -> impl Iterator<Item = SimulatedBuild<'g>> {
+    fn full_platform_builds(&self) -> impl Iterator<Item = SimulatedBuild<'g>> {
         let inputs = std::iter::once(InputPlatform::Always)
-            .chain(self.platforms.inputs().map(InputPlatform::Platform));
+            .chain(self.builder.platforms.inputs().map(InputPlatform::Platform));
         inputs.map(move |input| {
             // For `InputPlatform::Always`, both of these are
             // `OutputPlatform::Always`. We use a set for deduplication.
             let sections = BTreeSet::from([
                 OutputPlatform::Always,
-                self.platforms.output_for_input(input),
+                self.builder.platforms.output_for_input(input),
             ]);
             let features = BuildPlatform::VALUES
                 .iter()
@@ -1815,7 +1793,7 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
                     });
                     (
                         build_platform,
-                        self.listed_features(output_keys, final_excludes),
+                        self.listed_features(output_keys, &self.builder.final_excludes),
                     )
                 })
                 .collect();
@@ -1840,19 +1818,14 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
                     .iter()
                     .map(move |&feature| FeatureId::new(package_id, FeatureLabel::Named(feature)))
             });
-        self.graph
+        self.builder
+            .graph
             .feature_graph()
             .resolve_ids(feature_ids)
             .expect("specified feature IDs are valid")
     }
 
-    fn finish(
-        mut self,
-        final_excludes: &HashSet<&'g PackageId>,
-        dep_format: DepFormatVersion,
-        output_single_feature: bool,
-        resolver: CargoResolverVersion,
-    ) -> OutputMap<'g> {
+    fn finish(mut self) -> OutputMap<'g> {
         // Remove all features that are already unified in the "always" set.
         for &build_platform in BuildPlatform::VALUES {
             let always_key = OutputKey {
@@ -1869,12 +1842,16 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
                 }
             };
 
-            if dep_format >= DepFormatVersion::V3 {
-                let section_platforms = SectionPlatforms::new(always_key, self.platforms, resolver);
+            if self.builder.dep_format_version >= DepFormatVersion::V3 {
+                let section_platforms = SectionPlatforms::new(
+                    always_key,
+                    &self.builder.platforms,
+                    self.builder.resolver,
+                );
                 Self::filter_root_features(
                     &mut always_map,
                     &section_platforms,
-                    output_single_feature,
+                    self.builder.output_single_feature,
                 );
             }
 
@@ -1883,12 +1860,13 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
                 if key.build_platform != build_platform {
                     continue;
                 }
-                if dep_format >= DepFormatVersion::V3 {
-                    let section_platforms = SectionPlatforms::new(*key, self.platforms, resolver);
+                if self.builder.dep_format_version >= DepFormatVersion::V3 {
+                    let section_platforms =
+                        SectionPlatforms::new(*key, &self.builder.platforms, self.builder.resolver);
                     Self::filter_root_features(
                         inner_map,
                         &section_platforms,
-                        output_single_feature,
+                        self.builder.output_single_feature,
                     );
                 }
 
@@ -1919,7 +1897,7 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
 
         // Remove final-excludes, and get rid of any maps that are empty.
         self.output_map.retain(|_, inner_map| {
-            for package_id in final_excludes {
+            for package_id in &self.builder.final_excludes {
                 inner_map.remove(package_id);
             }
             !inner_map.is_empty()
