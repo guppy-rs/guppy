@@ -29,6 +29,10 @@
 //! # Representing platforms
 //!
 //! * [`Platform`] represents a single platform.
+//! * [`Cfg`] is a custom cfg, set by passing `--cfg` to rustc. For example,
+//!   if you add the `tokio_unstable` cfg to a [`Platform`] with
+//!   [`add_cfgs`](Platform::add_cfgs), dependencies under `cfg(tokio_unstable)`
+//!   are enabled on that platform.
 //! * [`Triple`] is a [Rust target triple](https://doc.rust-lang.org/stable/rustc/platform-support.html).
 //! * [`PlatformSpec`] represents a set of platforms: any platform (the union
 //!   of all possible platforms), all platforms (the intersection of all
@@ -68,4 +72,4 @@ pub use platform_spec::*;
 pub use summaries::*;
 // These are inlined -- generally, treat target_spec as a private dependency so expose these types
 // as part of guppy's API.
-pub use target_spec::{Platform, TargetFeatures, Triple};
+pub use target_spec::{Cfg, CfgKeyValue, CfgName, Platform, TargetFeatures, Triple};

@@ -77,6 +77,7 @@
 // dependency as used.
 use guppy_workspace_hack as _;
 
+mod cfg;
 #[cfg(feature = "custom")]
 mod custom;
 #[cfg(feature = "custom-cfg")]
@@ -91,6 +92,7 @@ mod spec;
 pub mod summaries;
 mod triple;
 
+pub use cfg::*;
 pub use errors::Error;
 pub use platform::*;
 pub use simple_eval::*;

@@ -3,13 +3,23 @@
 <!-- next-header -->
 ## Unreleased - ReleaseDate
 
+### Added
+
+- `Cfg`, a type for custom cfgs such as the ones set with `RUSTFLAGS='--cfg foo="bar"'`. A `Cfg` is either a name (`CfgName`) or a key-value pair (`CfgKeyValue`), and can be parsed from a string. For example, `tokio_unstable` and `foo="bar"` are valid, but `unix` (which has a built-in meaning) and `test-flag` (which isn't a valid name) return a `CfgError`, with the reason as a `CfgErrorKind`.
+- `Platform::add_cfgs`, `Platform::cfgs` and `Platform::has_cfg`, to set and read the custom cfgs on a platform.
+
 ### Changed
 
+- `Platform::add_flags`, `Platform::flags` and `Platform::has_flag` are now deprecated. Use `Platform::add_cfgs`, `Platform::cfgs` and `Platform::has_cfg` instead.
 - With the `summaries` feature, errors for invalid `target-features` values in a `PlatformSummary` now list the accepted values: `"unknown"`, `"all"`, or a list of target features. Previously, a value of the wrong type failed with serde's "data did not match any variant" message.
 
 ### Fixed
 
 - `cfg(true)` and `cfg(false)` now always evaluate to true and false respectively, matching Cargo 1.88 and above. Previously, `true` and `false` were treated as flags, so `cfg(true)` evaluated to false unless a flag called `true` was added to the `Platform`.
+- Custom key-value cfgs are now evaluated against the ones set on the platform, matching Cargo. For example, `cfg(foo = "bar")` evaluates to true if `foo="bar"` is set on the `Platform`. This includes `cfg(feature = "foo")`, which Cargo evaluates to true with `--cfg 'feature="foo"'`. Previously, `cfg(foo = "bar")` and `cfg(feature = "foo")` evaluated to false on every platform.
+
+  This also applies to strings like `foo="bar"` that are passed into `Platform::add_flags`, or are in the `flags` of a `PlatformSummary`.
+
 - With the `proptest1` feature, `Platform::strategy` and `Platform::filtered_strategy` now only generate flags that can be written in a `cfg()` expression. Previously, they could generate `test-flag` and `flag-test`, which can never match one. These flags are now called `test_flag` and `flag_test`.
 
 ## [3.8.0] - 2026-10-29

@@ -6,10 +6,13 @@
 ### Added
 
 - `CargoOptions` now has accessors for each of its options: `resolver`, `include_dev`, `initials_platform`, `target_platform`, `host_platform`, and `omitted_packages`. For example, these can be used to read the options that a `CargoSet` was built with, through `CargoSet::inputs`.
+- `platform::Cfg`, a type for custom cfgs such as `tokio_unstable` or `foo="bar"`. `Platform` has new methods to set and read these: `add_cfgs`, `cfgs` and `has_cfg`. They replace `add_flags`, `flags` and `has_flag`, which are now deprecated. The related types `CfgName` and `CfgKeyValue` are also in `platform`, and `CfgError` and `CfgErrorKind` are in `errors`.
 
 ### Fixed
 
 - Dependencies under `[target.'cfg(true)'.dependencies]` are now enabled when evaluated against specific platforms, matching Cargo 1.88 and above. Previously, they were always treated as disabled.
+
+- Dependencies under custom key-value cfgs, such as `[target.'cfg(foo = "bar")'.dependencies]`, are now enabled when evaluated against specific platforms that have the cfg set. Previously, `cfg(foo = "bar")` was treated as false on every platform.
 
 - With `InitialsPlatform::Host`, versions 2 and 3 of the Cargo feature resolver now follow the dev-dependencies of initials if they are included. Previously, `CargoSet` could be missing those dev-dependencies, the features they enable, and any optional dependencies turned on by those features.
 

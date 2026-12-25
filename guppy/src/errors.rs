@@ -7,7 +7,10 @@ use crate::{PackageId, graph::feature::FeatureId};
 use Error::*;
 use camino::Utf8PathBuf;
 use std::{error, fmt};
-pub use target_spec::Error as TargetSpecError;
+pub use target_spec::{
+    Error as TargetSpecError,
+    errors::{CfgError, CfgErrorKind},
+};
 
 /// Error type describing the sorts of errors `guppy` can return.
 #[derive(Debug)]

@@ -873,9 +873,9 @@ mod proptests {
             "target features match"
         );
         assert_eq!(
-            platform.flags().collect::<HashSet<_>>(),
-            platform2.flags().collect::<HashSet<_>>(),
-            "flags match"
+            platform.cfgs().collect::<HashSet<_>>(),
+            platform2.cfgs().collect::<HashSet<_>>(),
+            "cfgs match"
         );
     }
 

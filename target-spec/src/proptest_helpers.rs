@@ -1,7 +1,7 @@
 // Copyright (c) The cargo-guppy Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use crate::{Platform, TargetFeatures};
+use crate::{Cfg, Platform, TargetFeatures};
 use cfg_expr::targets::ALL_BUILTINS;
 use proptest::{collection::btree_set, prelude::*, sample::select};
 use std::borrow::Cow;
@@ -32,14 +32,14 @@ impl Platform {
     pub fn strategy(
         target_features: impl Strategy<Value = TargetFeatures>,
     ) -> impl Strategy<Value = Platform> {
-        let flags = btree_set(flag_strategy(), 0..3);
-        (0..ALL_BUILTINS.len(), target_features, flags).prop_map(|(idx, target_features, flags)| {
+        let cfgs = btree_set(cfg_strategy(), 0..3);
+        (0..ALL_BUILTINS.len(), target_features, cfgs).prop_map(|(idx, target_features, cfgs)| {
             let mut platform = Platform::new(
                 ALL_BUILTINS[idx].triple.as_str().to_owned(),
                 target_features,
             )
             .expect("known triple");
-            platform.add_flags(flags);
+            platform.add_cfgs(cfgs);
             platform
         })
     }
@@ -55,22 +55,20 @@ impl Platform {
             .iter()
             .filter(|target_info| triple_filter(target_info.triple.as_str()))
             .collect();
-        let flags = btree_set(flag_strategy(), 0..3);
-        (0..filtered.len(), target_features, flags).prop_map(
-            move |(idx, target_features, flags)| {
-                let mut platform = Platform::new(filtered[idx].triple.as_str(), target_features)
-                    .expect("known triple");
-                platform.add_flags(flags);
-                platform
-            },
-        )
+        let cfgs = btree_set(cfg_strategy(), 0..3);
+        (0..filtered.len(), target_features, cfgs).prop_map(move |(idx, target_features, cfgs)| {
+            let mut platform = Platform::new(filtered[idx].triple.as_str(), target_features)
+                .expect("known triple");
+            platform.add_cfgs(cfgs);
+            platform
+        })
     }
 }
 
-/// Picks a random flag from a list of known flags.
-pub fn flag_strategy() -> impl Strategy<Value = &'static str> {
-    static KNOWN_FLAGS: &[&str] = &["cargo_web", "test_flag", "abc", "foo", "bar", "flag_test"];
-    select(KNOWN_FLAGS)
+/// Picks a random cfg from a list of known ones.
+fn cfg_strategy() -> impl Strategy<Value = Cfg> {
+    static KNOWN_CFGS: &[&str] = &["cargo_web", "test_flag", "abc", "foo", "bar", "flag_test"];
+    select(KNOWN_CFGS).prop_map(|cfg| cfg.parse().expect("known cfg is valid"))
 }
 
 /// The `Arbitrary` implementation for `TargetFeatures` uses a predefined list of features.
