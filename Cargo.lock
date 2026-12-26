@@ -2579,6 +2579,7 @@ dependencies = [
  "criterion",
  "guppy",
  "guppy-workspace-hack",
+ "hakari",
  "proptest",
  "proptest-ext",
 ]
