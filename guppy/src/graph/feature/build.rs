@@ -517,8 +517,6 @@ impl FeatureGraphBuildState {
             panic!("while adding feature edges, missing 'from': {from_node:?}");
         });
 
-        let to_nodes_edges = to_nodes_edges.into_iter().collect::<Vec<_>>();
-
         to_nodes_edges.into_iter().for_each(|(to_node, edge)| {
             let to_ix = self
                 .lookup_node(&to_node)
