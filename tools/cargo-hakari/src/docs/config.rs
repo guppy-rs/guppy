@@ -97,6 +97,97 @@
 //! ]
 //! ```
 //!
+//! ### Platforms with custom flags
+//!
+//! Suppose that you build with `--cfg tracing_unstable`, so that you can use
+//! `tracing-core`'s `valuable` feature. `cargo hakari` doesn't read `RUSTFLAGS`
+//! or `.cargo/config.toml`, so it thinks that the `valuable` crate is never
+//! built. It leaves `valuable` out of the workspace-hack, and Cargo may end up
+//! building it more than once.
+//!
+//! To fix this, write the platform as a table and list your flags in it:
+//!
+//! ```toml
+//! platforms = [
+//!      ## Builds without the flag. Remove this if you always use the flag, and
+//!      ## never pass in --target to Cargo.
+//!      "x86_64-unknown-linux-gnu",
+//!      ## Builds with --cfg tracing_unstable.
+//!      { triple = "x86_64-unknown-linux-gnu", flags = ["tracing_unstable"] },
+//! ]
+//! ```
+//!
+//! Some notes:
+//!
+//! * In `flags`, leave out the `--cfg`: write "tracing_unstable"`, not
+//!   `"--cfg tracing_unstable"`.
+//! * For a flag with a value, such as `--cfg getrandom_backend="custom"`,
+//!   write `flags = ['getrandom_backend="custom"']`. With single quotes on the
+//!   outside, you don't have to escape the double quotes.
+//! * If you list a triple twice, both entries share the
+//!   `[target.x86_64-unknown-linux-gnu.dependencies]` section of the
+//!   workspace-hack's `Cargo.toml`. This means that Cargo may build `valuable`
+//!   even when the flag is off.
+//! * If you pass in `--target` to Cargo (or set
+//!   `build.target` in `.cargo/config.toml`), list the platform both with and
+//!   without your flags, even if you always use them. With `--target`, Cargo
+//!   doesn't use your `RUSTFLAGS` for proc macros, build scripts, and their
+//!   dependencies, but `cargo hakari` assumes that a platform's flags apply to
+//!   everything. Even with both entries, `cargo hakari` can miss a dependency
+//!   that's only built in two ways because your own crates use the flag and
+//!   your proc macros don't.
+//! * If your `RUSTFLAGS` turn off debug assertions, set
+//!   `debug-assertions = false` in the table. Some options turn them off as a
+//!   side effect, such as `-C opt-level=3`. This only matters if a crate in
+//!   your build has dependencies behind `cfg(debug_assertions)`, which is rare.
+//!
+//! ### Platforms with target features
+//!
+//! Some crates have sections like `[target.'cfg(target_feature =
+//! "avx2")'.dependencies]` in their `Cargo.toml`. Cargo only builds the
+//! dependencies in this section if the `avx2` _target feature_ is on. By
+//! default, `cargo hakari` doesn't know whether it's on, so it can add these
+//! dependencies to the workspace-hack, and then Cargo builds them even with
+//! `avx2` off.
+//!
+//! To fix this, write your platform as a table, and set `target-features` to a
+//! list of every target feature that's on in your builds:
+//!
+//! ```toml
+//! platforms = [
+//!      ## These are the target features that Rust turns on by default.
+//!      { triple = "x86_64-unknown-linux-gnu", target-features = ["fxsr", "sse", "sse2"] },
+//! ]
+//! ```
+//!
+//! Possible values:
+//! * *A list of names*: Exactly these target features are on, and all others
+//!   are off. Include the ones that Rust turns on by default, and write each
+//!   name without a `+` or `-`. Note that the target features themselves are
+//!   not currently validated by hakari.
+//! * *"all"*: Every target feature is on.
+//! * *"unknown"*: `cargo hakari` treats every target feature as both on and
+//!   off. This is the default, including for platforms written as a plain
+//!   string.
+//!
+//! As with flags, `cargo hakari` assumes that your list applies to everything
+//! in your build. But if you pass in `--target` to Cargo (or set
+//! `build.target`), proc macros, build scripts, and their dependencies are
+//! built without options like `-C target-cpu`, so they get the target features
+//! that Rust turns on by default. If your list is different from the default
+//! one, add a second entry for the platform with the default list. As with
+//! flags, `cargo hakari` can still miss some dependencies.
+//!
+//! To find out which target features to list, run `rustc --print=cfg` with your
+//! platform's triple as `--target`, and with the same `-C` options that you
+//! build with. For example, if you build with `-C target-cpu=x86-64-v3`:
+//!
+//! ```sh
+//! rustc --print=cfg --target x86_64-unknown-linux-gnu -C target-cpu=x86-64-v3
+//! ```
+//!
+//! Add the name from each `target_feature="..."` line to the list.
+//!
 //! ## traversal-excludes
 //!
 //! Crates to exclude while traversing the dependency graph.

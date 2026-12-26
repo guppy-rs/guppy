@@ -1,0 +1,6 @@
+### BEGIN HAKARI SECTION
+[target.x86_64-unknown-linux-gnu.dependencies]
+avx2-dep = { path = "../../avx2-dep", default-features = false, features = ["extra"] }
+flag-dep = { path = "../../flag-dep", default-features = false, features = ["extra"] }
+
+### END HAKARI SECTION

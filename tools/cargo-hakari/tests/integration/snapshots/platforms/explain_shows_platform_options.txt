@@ -1,0 +1,47 @@
+info: 
+       package        |  include dev?  features                                         platform
+
+on the target platform, feature set (no features) was built by:
+
+         one          |       no         none                                   x86_64-unknown-linux-gnu
+          "           |       no         none                       x86_64-unknown-linux-gnu (target features: all)
+          "           |       no         none    x86_64-unknown-linux-gnu (flags: my_flag, my_key="value"; target features: avx2, sse2)
+          "           |       no       default                                  x86_64-unknown-linux-gnu
+          "           |       no       default                      x86_64-unknown-linux-gnu (target features: all)
+          "           |       no       default   x86_64-unknown-linux-gnu (flags: my_flag, my_key="value"; target features: avx2, sse2)
+          "           |       no         all                                    x86_64-unknown-linux-gnu
+          "           |       no         all                        x86_64-unknown-linux-gnu (target features: all)
+          "           |       no         all     x86_64-unknown-linux-gnu (flags: my_flag, my_key="value"; target features: avx2, sse2)
+          "           |      yes         none                                   x86_64-unknown-linux-gnu
+          "           |      yes         none                       x86_64-unknown-linux-gnu (target features: all)
+          "           |      yes         none    x86_64-unknown-linux-gnu (flags: my_flag, my_key="value"; target features: avx2, sse2)
+          "           |      yes       default                                  x86_64-unknown-linux-gnu
+          "           |      yes       default                      x86_64-unknown-linux-gnu (target features: all)
+          "           |      yes       default   x86_64-unknown-linux-gnu (flags: my_flag, my_key="value"; target features: avx2, sse2)
+          "           |      yes         all                                    x86_64-unknown-linux-gnu
+          "           |      yes         all                        x86_64-unknown-linux-gnu (target features: all)
+          "           |      yes         all     x86_64-unknown-linux-gnu (flags: my_flag, my_key="value"; target features: avx2, sse2)
+
+on the target platform, feature set extra was built by:
+
+         two          |       no         none                                   x86_64-unknown-linux-gnu
+          "           |       no         none                       x86_64-unknown-linux-gnu (target features: all)
+          "           |       no         none    x86_64-unknown-linux-gnu (flags: my_flag, my_key="value"; target features: avx2, sse2)
+          "           |       no       default                                  x86_64-unknown-linux-gnu
+          "           |       no       default                      x86_64-unknown-linux-gnu (target features: all)
+          "           |       no       default   x86_64-unknown-linux-gnu (flags: my_flag, my_key="value"; target features: avx2, sse2)
+          "           |       no         all                                    x86_64-unknown-linux-gnu
+          "           |       no         all                        x86_64-unknown-linux-gnu (target features: all)
+          "           |       no         all     x86_64-unknown-linux-gnu (flags: my_flag, my_key="value"; target features: avx2, sse2)
+          "           |      yes         none                                   x86_64-unknown-linux-gnu
+          "           |      yes         none                       x86_64-unknown-linux-gnu (target features: all)
+          "           |      yes         none    x86_64-unknown-linux-gnu (flags: my_flag, my_key="value"; target features: avx2, sse2)
+          "           |      yes       default                                  x86_64-unknown-linux-gnu
+          "           |      yes       default                      x86_64-unknown-linux-gnu (target features: all)
+          "           |      yes       default   x86_64-unknown-linux-gnu (flags: my_flag, my_key="value"; target features: avx2, sse2)
+          "           |      yes         all                                    x86_64-unknown-linux-gnu
+          "           |      yes         all                        x86_64-unknown-linux-gnu (target features: all)
+          "           |      yes         all     x86_64-unknown-linux-gnu (flags: my_flag, my_key="value"; target features: avx2, sse2)
+  post-compute fixup  |       -           -                         x86_64-unknown-linux-gnu (target features: none)
+
+
