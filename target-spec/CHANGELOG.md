@@ -8,6 +8,7 @@
 - `Cfg`, a type for custom cfgs such as the ones set with `RUSTFLAGS='--cfg foo="bar"'`. A `Cfg` is either a name (`CfgName`) or a key-value pair (`CfgKeyValue`), and can be parsed from a string. For example, `tokio_unstable` and `foo="bar"` are valid, but `unix` (which has a built-in meaning) and `test-flag` (which isn't a valid name) return a `CfgError`, with the reason as a `CfgErrorKind`.
 - `Platform::add_cfgs`, `Platform::cfgs` and `Platform::has_cfg`, to set and read the custom cfgs on a platform.
 - `Platform::set_debug_assertions` and `Platform::debug_assertions`, to set and read whether `cfg(debug_assertions)` evaluates to true. With the `summaries` feature, `PlatformSummary` also has a `debug_assertions` field.
+- With the `summaries` feature, `PlatformSummary::is_triple_only` returns true if nothing other than the triple is set.
 
 ### Changed
 

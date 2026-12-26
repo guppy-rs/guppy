@@ -142,6 +142,26 @@ impl PlatformSummary {
         self
     }
 
+    /// Returns true if this summary is the same as the one that
+    /// [`new`](Self::new) returns for its triple.
+    ///
+    /// A summary like this can also be written as a plain triple string.
+    pub fn is_triple_only(&self) -> bool {
+        let Self {
+            triple: _,
+            custom_json,
+            custom_cfg,
+            target_features,
+            flags,
+            debug_assertions,
+        } = self;
+        custom_json.is_none()
+            && custom_cfg.is_none()
+            && *target_features == TargetFeaturesSummary::Unknown
+            && flags.is_empty()
+            && debug_assertions.is_none()
+    }
+
     /// Creates a new `PlatformSummary` instance from a platform.
     pub fn from_platform(platform: &Platform) -> Self {
         let (custom_json, custom_cfg) = match platform.custom_source() {
@@ -687,6 +707,24 @@ mod tests {
                     ));
                 }
             }
+        }
+    }
+
+    #[test]
+    fn is_triple_only() {
+        let triple_only = PlatformSummary::new("x86_64-unknown-linux-gnu");
+        assert!(triple_only.is_triple_only());
+
+        for summary in [
+            triple_only.clone().with_custom_json("{}"),
+            triple_only.clone().with_custom_cfg("unix"),
+            triple_only
+                .clone()
+                .with_target_features(TargetFeaturesSummary::Features(BTreeSet::new())),
+            triple_only.clone().with_added_flags(["foo"]),
+            triple_only.with_debug_assertions(true),
+        ] {
+            assert!(!summary.is_triple_only(), "for {summary:?}");
         }
     }
 
