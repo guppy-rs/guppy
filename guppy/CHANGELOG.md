@@ -9,6 +9,8 @@
 
 - `PackageGraph::packages` and `PackageGraph::package_ids` now return packages in the order listed in the provided `cargo metadata`. Previously, the order was different each time.
 
+- `CargoSet` simulations, and iteration over the links in package and feature sets, are now much faster.
+
 ### Fixed
 
 - Fixed a panic in `PackageGraph::feature_graph` if a package lists the same dependency twice, once with `-` and once with `_`. For example:
