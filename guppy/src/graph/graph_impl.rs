@@ -1038,10 +1038,7 @@ impl<'g> PackageMetadata<'g> {
     /// For more about procedural macros, see [Procedural
     /// Macros](https://doc.rust-lang.org/reference/procedural-macros.html) in the Rust reference.
     pub fn is_proc_macro(&self) -> bool {
-        match self.build_target(&BuildTargetId::Library) {
-            Some(build_target) => matches!(build_target.kind(), BuildTargetKind::ProcMacro),
-            None => false,
-        }
+        self.inner.is_proc_macro
     }
 
     /// Returns true if this package has a build script.
@@ -1052,7 +1049,7 @@ impl<'g> PackageMetadata<'g> {
     /// Scripts](https://doc.rust-lang.org/cargo/reference/build-scripts.html) in the Cargo
     /// reference.
     pub fn has_build_script(&self) -> bool {
-        self.build_target(&BuildTargetId::BuildScript).is_some()
+        self.inner.has_build_script
     }
 
     /// Returns true if this package has a named feature named `default`.
@@ -1246,6 +1243,10 @@ pub(crate) struct PackageMetadataImpl {
     pub(super) package_ix: NodeIndex<PackageIx>,
     pub(super) source: PackageSourceImpl,
     pub(super) build_targets: BTreeMap<OwnedBuildTargetId, BuildTargetImpl>,
+    // These can be found by searching build_targets, but cache them since Cargo
+    // simulations need them for almost every link.
+    pub(super) is_proc_macro: bool,
+    pub(super) has_build_script: bool,
     pub(super) has_default_feature: bool,
 }
 
