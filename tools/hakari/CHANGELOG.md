@@ -3,109 +3,117 @@
 <!-- next-header -->
 ## Unreleased - ReleaseDate
 
-### Added
-
-- Platforms can now have custom `--cfg` flags and target features
-  ([#850](https://github.com/guppy-rs/guppy/issues/850)):
-  - `HakariBuilder::set_platforms` accepts `Platform` instances. It returns a
-    `PlatformError` for a platform with an invalid flag or target feature, or
-    for one that's defined by target JSON or `rustc --print=cfg` output.
-  - In a serialized `HakariConfig` or `HakariBuilderSummary`, a platform can be
-    a triple string as before, or a table with a `triple` and optional `flags`,
-    `target-features`, and `debug-assertions`. For more, see [the `cargo hakari`
-    documentation](https://docs.rs/cargo-hakari/latest/cargo_hakari/config).
-- The output of `HakariExplain::display` and `VerifyErrors::display` now shows
-  the flags and target features of each platform, and whether its debug
-  assertions are off.
+Platforms can now have custom `--cfg` flags and target features, and this
+release has several fixes to the generated workspace-hack and to verification.
+There are breaking API changes, mostly because platforms are now `Platform`
+instances rather than triple strings. The generated output may change, so you
+may need to regenerate your workspace-hack.
 
 ### Changed
 
-- `HakariBuilder::set_platforms` now takes `Platform` instances
-  rather than triple strings, and returns a `PlatformError` rather than a
-  `TargetSpecError`. To pass in a plain triple:
+- Platforms are now `Platform` instances, which can have custom `--cfg` flags,
+  target features, and debug assertions turned off
+  ([#850](https://github.com/guppy-rs/guppy/issues/850)).
 
-  ```rust
-  // Before
-  builder.set_platforms(["x86_64-unknown-linux-gnu"])?;
+  - `HakariBuilder::set_platforms` takes `Platform` instances rather than triple
+    strings, and returns a `PlatformError` rather than a `TargetSpecError`. It
+    rejects a platform with an invalid flag or target feature, and one that's
+    defined by target JSON or `rustc --print=cfg` output. To pass in a plain
+    triple:
 
-  // After
-  builder.set_platforms([Platform::new(
-      "x86_64-unknown-linux-gnu",
-      TargetFeatures::Unknown,
-  )?])?;
-  ```
-- `HakariBuilder::platforms` now returns `&Platform` instances
-  rather than triple strings. To get a triple, call `Platform::triple_str`.
-- `HakariBuilderSummary::platforms` is now a
-  `Vec<PlatformSummary>` rather than a `Vec<String>`. Summaries where every
-  platform is a plain triple are serialized as before, and existing
-  summaries continue to successfully deserialize.
-- `HakariBuilder::from_summary` and
-  `HakariBuilderSummary::to_hakari_builder` now return a new
-  `summaries::FromSummaryError` rather than `guppy::Error`.
-  `FromSummaryError::Guppy` carries the `guppy::Error` returned previously, and
-  `FromSummaryError::Platform` carries a `PlatformError`.
+    ```rust
+    // Before
+    builder.set_platforms(["x86_64-unknown-linux-gnu"])?;
+
+    // After
+    builder.set_platforms([Platform::new(
+        "x86_64-unknown-linux-gnu",
+        TargetFeatures::Unknown,
+    )?])?;
+    ```
+
+  - `HakariBuilder::platforms` returns `&Platform` instances. To get a triple,
+    call `Platform::triple_str`.
+  - `HakariBuilderSummary::platforms` is now a `Vec<PlatformSummary>` rather
+    than a `Vec<String>`. In a serialized `HakariConfig` or
+    `HakariBuilderSummary`, a platform can be a triple string as before, or a
+    table with a `triple` and optional `flags`, `target-features`, and
+    `debug-assertions`. Existing summaries still deserialize, and summaries with
+    only plain triples are serialized as before. For more, see [the `cargo
+    hakari` documentation](https://docs.rs/cargo-hakari/latest/cargo_hakari/config).
+  - `HakariBuilder::from_summary` and `HakariBuilderSummary::to_hakari_builder`
+    return a new `summaries::FromSummaryError` rather than `guppy::Error`. Its
+    variants are `Guppy`, which has the `guppy::Error`, and `Platform`, which
+    has a `PlatformError`.
+  - The output of `HakariExplain::display` and `VerifyErrors::display` now shows
+    each platform's flags and target features, and whether its debug assertions
+    are off.
+  - In `internals`, the platform indexes in `OutputKey` and `ComputedMap` are
+    now the separate types `OutputPlatform` and `InputPlatform`, rather than
+    `Option<usize>`. In both, `Always` replaces `None`.
+    `OutputKey::platform_idx` is now `OutputKey::platform`.
+
+    There's one input platform for each platform that you configure, but only
+    one output platform for each distinct triple. To find the platform for an
+    index, use the new `Hakari::input_platform` and `Hakari::output_triple`
+    methods instead of `HakariBuilder::platforms().nth(idx)`.
+
 - `HakariBuilder::to_summary` and `HakariBuilderSummary::new` now return a
   `HakariBuilderSummary` rather than a `Result`, since they can't fail. For the
   same reason, `TomlOutError::Platform` has been removed.
-- `cli_ops::ApplyError` now reports what went wrong through
-  a new `ApplyErrorKind` enum.
-- The platform indexes in `internals::OutputKey` and `internals::ComputedMap`
-  are now the separate types `OutputPlatform` and `InputPlatform`, rather than
-  `Option<usize>`. In both types, `Always` replaces `None`.
-  - `OutputKey::platform_idx` is now `OutputKey::platform`, an `OutputPlatform`.
-    Other than `Always`, there is one output platform per distinct triple, so a
-    triple that is configured more than once now has one set of entries in
-    `Hakari::output_map`. The generated TOML is unchanged.
-  - The keys of `ComputedMap` include an `InputPlatform`. Other than `Always`,
-    there is one input platform for each platform passed to
-    `HakariBuilder::set_platforms`.
-
-  To find the platform that an index refers to, use the new
-  `Hakari::output_triple` and `Hakari::input_platform` methods instead of
-  `HakariBuilder::platforms().nth(idx)`.
+- `cli_ops::ApplyError::message` has been removed. To find out what went wrong,
+  call the new `ApplyError::kind` method, which returns an `ApplyErrorKind`.
+- Workspace-hack crates that hakari creates now allow Cargo's
+  `unused_dependencies` lint, which Rust 1.100 and above can report for them.
+  Older versions of Cargo warn about an unused manifest key instead. Existing
+  workspace-hacks aren't changed.
+- Builtin targets updated to Rust 1.99.
 
 ### Fixed
 
+- Hakari no longer leaves out dependencies and features that are needed:
+
+  - With dep format version 3 and above, a feature is no longer left out if
+    another feature turns it on only on some platforms. For example,
+    `tracing-core` 0.1.32's `default` feature turns on `valuable`, but only with
+    `--cfg tracing_unstable`. Previously, hakari left out `valuable` if
+    `default` was listed, and the generated workspace-hack failed verification.
+  - A line that hakari adds for every platform can cause another dependency to
+    be built differently on one platform. For example, `mio` depends on `log`
+    without its `std` feature, but on Linux, your own crates might always use
+    `log` with `std`. If hakari lists `mio`, it now also lists `log` with `std`
+    for Linux.
+  - If platforms are set, dependencies under `cfg(true)` and
+    `cfg(debug_assertions)` are now taken into account, matching Cargo.
+
+  In rare cases, one of the new features or lines isn't strictly needed, which
+  is harmless.
+
+- Hakari now adds fewer lines that aren't needed:
+
+  - It now checks all the sections that Cargo builds together, such as
+    `[dependencies]` and `[build-dependencies]`, rather than one section at a
+    time. With final excludes, this also fixes a case where the generated
+    workspace-hack failed verification. If platforms are set, some lines may
+    move from the top-level sections to the `[target.<triple>]` sections. This
+    is rare with versions 2 and 3 of the resolver, and more common with version
+    1.
+  - With `UnifyTargetHost::None` and version 2 or 3 of the resolver, hakari no
+    longer lists a dependency only because it's built with different features
+    for the target and the host. Previously, verification also failed for such a
+    dependency, even though this option allows it.
+
+- Verification has two fixes:
+
+  - `VerifyErrors::dependency_ids` now includes dependencies that are built with
+    one set of features for the target and a different one for the host.
+    Previously, verification failed without listing them. It also no longer
+    includes final excludes.
+  - `HakariBuilder::verify` now ignores `output_single_feature`. Previously, it
+    always failed if this option was set to true.
+
 - Errors from parsing a `HakariConfig` now point at the line and column of the
   problem.
-- With dep format version 3 and above, hakari no longer leaves out a feature that
-  another feature turns on only on some platforms. For example, `tracing-core`
-  0.1.32's `default` feature turns on `valuable`, but only with
-  `--cfg tracing_unstable`. Previously, hakari left out `valuable` if `default`
-  was listed, and the generated workspace-hack failed verification.
-
-  The generated output may have new features as a result. In rare cases, one of
-  them isn't strictly needed, which is harmless.
-- Hakari now notices if a dependency that it lists for every platform causes
-  another one to be built in a different way on a particular platform. For
-  example, say that hakari lists `mio`, which depends on `log` without its `std`
-  feature, but on Linux, your own crates always use `log` with `std`. Hakari now
-  also lists `log` with `std` for Linux. Previously, it could miss this, and the
-  generated workspace-hack failed verification.
-
-  The generated output may have new lines as a result. In rare cases, one of them
-  isn't strictly needed, which is harmless.
-- `VerifyErrors::dependency_ids` now includes dependencies that are built with
-  one set of features for the target, and a different one for the host.
-  Previously, verification failed without listing them. The field also no longer
-  includes final excludes.
-- `HakariBuilder::verify` always failed if `output_single_feature` was set to
-  true. It now ignores this option.
-- With `UnifyTargetHost::None` and version 2 or 3 of the resolver, hakari no
-  longer lists a dependency only because it's built with different features for
-  the target and the host. Previously, verification failed for such a
-  dependency, even though this option allows it.
-
-  The generated output may have fewer lines as a result.
-- Hakari now adds fewer lines that aren't needed. Previously, it could check
-  what one section builds, such as `[build-dependencies]`, without the other
-  sections that Cargo builds along with it. With final excludes, the generated
-  workspace-hack could also fail verification.
-
-  If platforms are set, some lines may also move from the top-level sections to
-  the `[target.<triple>]` sections. This is rare with versions 2 and 3 of the
-  resolver, and more common with version 1.
 
 ## [0.18.0] - 2026-09-19
 

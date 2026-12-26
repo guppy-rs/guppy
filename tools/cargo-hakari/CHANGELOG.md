@@ -5,16 +5,17 @@ All notable changes to this project will be documented in this file.
 <!-- next-header -->
 ## Unreleased - ReleaseDate
 
-This release has a few bugfixes to hakari output. If you check for `cargo hakari
-generate --diff` in CI, it may fail until you regenerate the workspace-hack.
+`platforms` in `hakari.toml` can now have custom `--cfg` flags and target
+features, and this release fixes several bugs in the generated workspace-hack.
+If you run `cargo hakari generate --diff` in CI, it may fail until you
+regenerate the workspace-hack.
 
 ### Added
 
-- `platforms` in `hakari.toml` now supports custom `--cfg` flags and target
-  features ([#850](https://github.com/guppy-rs/guppy/issues/850)). To
-  set these options, define a platform as a table rather than as a triple string.
-  For example, to unify features for builds both with and without
-  `--cfg tracing_unstable`:
+- `platforms` now supports custom `--cfg` flags and target features
+  ([#850](https://github.com/guppy-rs/guppy/issues/850)). To set them, write a
+  platform as a table rather than as a triple string. For example, to unify
+  features for builds both with and without `--cfg tracing_unstable`:
 
   ```toml
   platforms = [
@@ -23,195 +24,110 @@ generate --diff` in CI, it may fail until you regenerate the workspace-hack.
   ]
   ```
 
-  Along with `triple`, a platform's table can have:
-
-  - `flags`, which are written without the `--cfg`. Flags that have a value are
-    also supported, such as `flags = ['getrandom_backend="custom"']`.
-  - `target-features`, a list of the target features that are on in your builds.
-    The list must be complete, including the ones that Rust turns on by default.
-  - `debug-assertions = false`, if your `RUSTFLAGS` turn off debug assertions.
-
-  `cargo hakari` assumes that these options apply to everything in your build.
-  If you pass in `--target` to Cargo, they don't apply to proc macros, build
-  scripts, and their dependencies, so you'll need a second entry for the same
-  triple. For what to put in it, see the documentation for `platforms`.
-
-  `cargo hakari explain` and `cargo hakari verify` now show the flags and target
-  features of each platform, and whether its debug assertions are off.
+  - Along with `triple`, the table can have:
+    - `flags`, written without the `--cfg`. Flags with values also work, such as
+      `flags = ['getrandom_backend="custom"']`.
+    - `target-features`, a list of every target feature that's on in your
+      builds, including the ones that Rust turns on by default.
+    - `debug-assertions = false`, if your `RUSTFLAGS` turn off debug assertions.
+  - `cargo hakari` assumes that these apply to everything in your build. If you
+    pass in `--target` to Cargo, they don't apply to proc macros, build scripts,
+    and their dependencies, so you'll need a second entry for the same triple.
+    For what to put in it, see [the documentation for
+    `platforms`](https://docs.rs/cargo-hakari/latest/cargo_hakari/config).
+  - `cargo hakari explain` and `cargo hakari verify` now show each platform's
+    flags and target features, and whether its debug assertions are off.
 
 ### Changed
 
+- Error messages are clearer. They list the underlying causes, and some suggest
+  how to fix the problem. For example, if `cargo hakari` can't ask you to
+  confirm an operation because it isn't run in a terminal, it suggests passing
+  `--yes`. Errors in `hakari.toml` point at the line and column.
 - Builtin targets updated to Rust 1.99.
-- Error reporting is now significantly better through the use of stronger types throughout hakari (and cargo-hakari).
 
 ### Fixed
 
-- `cargo hakari` commands other than `init` now exit with an error, rather than
-  panicking, if `hakari-package` isn't set in `hakari.toml`. The error explains
-  how to set it.
+- `cargo hakari generate` no longer leaves out dependencies and features that
+  are needed. Previously, `cargo hakari verify` could fail right after
+  `generate`.
 
-- When the `CARGO` environment variable isn't set (for example, when
-  `cargo-hakari` is run directly rather than as `cargo hakari`), `cargo-hakari`
-  now looks up `cargo` on `PATH`. Previously, it looked for `cargo` in the
-  current directory.
+  - A feature was left out if another feature turned it on only on some
+    platforms. For example, `tracing-core` 0.1.32's `default` feature turns on
+    `valuable`, but only with `--cfg tracing_unstable`. If one of your crates
+    turned on `valuable` and another used the default features, `generate` now
+    lists `valuable`:
 
-- `cargo-hakari` no longer panics if the `CARGO` environment variable isn't
-  valid UTF-8. In that case, it also now reads the package graph with the
-  `cargo` that `CARGO` points to, rather than with `cargo` from `PATH`.
+    ```toml
+    # Previously
+    tracing-core = { version = "0.1" }
+    # Now
+    tracing-core = { version = "0.1", features = ["valuable"] }
+    ```
 
-- Errors from parsing `hakari.toml` now point at the line and column of the
-  problem.
+    This applies to `dep-format-version` 3 and above.
 
-- `cargo hakari generate` could leave out a feature that was needed, if another
-  feature turned it on only on some platforms.
+  - The workspace-hack's own lines could cause a dependency to be built
+    differently on one of your `platforms`. For example, say that the
+    workspace-hack lists `mio`, and that on Linux your crates always use `log`
+    with `std`. The `mio` line also builds `log`, but without `std`, so
+    `generate` now lists `log` for Linux too:
 
-  For example, say that you have two crates, `server` and `cli`:
+    ```toml
+    [target.x86_64-unknown-linux-gnu.dependencies]
+    log = { version = "0.4", default-features = false, features = ["std"] }
+    ```
 
-  ```toml
-  # server/Cargo.toml
-  [dependencies]
-  tracing-core = { version = "=0.1.32", features = ["valuable"] }
-
-  # cli/Cargo.toml
-  [dependencies]
-  tracing-core = "=0.1.32"
-  ```
-
-  Previously, `cargo hakari generate` left out `valuable`:
-
-  ```toml
-  # workspace-hack/Cargo.toml
-  [dependencies]
-  tracing-core = { version = "0.1" }
-  ```
-
-  That's because `tracing-core`'s `default` feature also turns on `valuable`,
-  but only if you build with `--cfg tracing_unstable`. Without that flag, Cargo
-  built `tracing-core` twice, and `cargo hakari verify` failed.
-
-  `cargo hakari generate` now lists `valuable`:
-
-  ```toml
-  # workspace-hack/Cargo.toml
-  [dependencies]
-  tracing-core = { version = "0.1", features = ["valuable"] }
-  ```
-
-  This applies to `dep-format-version` 3 and above.
-
-- `cargo hakari generate` could miss a dependency that the workspace-hack itself
-  caused to be built in a different way on one of your `platforms`.
-
-  For example, say that `platforms` includes `x86_64-unknown-linux-gnu`, and
-  that you have two crates, `server` and `cli`:
-
-  ```toml
-  # server/Cargo.toml
-  [dependencies]
-  mio = { version = "1", features = ["net"] }
-
-  [target.'cfg(target_os = "linux")'.dependencies]
-  log = { version = "0.4", features = ["std"] }
-
-  # cli/Cargo.toml
-  [dependencies]
-  mio = "1"
-
-  [target.'cfg(target_os = "linux")'.dependencies]
-  mio = { version = "1", features = ["net"] }
-  log = { version = "0.4", features = ["std"] }
-  ```
-
-  Previously, `cargo hakari generate` only listed `mio`:
-
-  ```toml
-  # workspace-hack/Cargo.toml
-  [dependencies]
-  mio = { version = "1", features = ["net"] }
-  ```
-
-  But `mio` depends on `log` without its `std` feature. So on Linux, the
-  workspace-hack itself built `log` without `std`, while `server` and `cli`
-  built it with `std`, and `cargo hakari verify` failed.
-
-  `cargo hakari generate` now also lists `log` for Linux:
-
-  ```toml
-  # workspace-hack/Cargo.toml
-  [dependencies]
-  mio = { version = "1", features = ["net"] }
-
-  [target.x86_64-unknown-linux-gnu.dependencies]
-  log = { version = "0.4", default-features = false, features = ["std"] }
-  ```
-
-- `cargo hakari verify` could fail without saying which dependency was the
-  problem. This happened if a dependency was built with one set of features for
-  the target, and a different one for the host (that is, for build scripts and
-  proc macros). `verify` now shows that dependency, and how it was built. It
-  also no longer reports packages that are in `final-excludes`.
-
-- If `output-single-feature = true` was set in `hakari.toml`, `cargo hakari
-  verify` always failed. It now ignores this option.
-
-- With `unify-target-host = "none"` and `resolver = "2"` or `"3"`, a dependency
-  is allowed to have different features for the target and the host. Previously,
-  `cargo hakari verify` failed anyway, and `cargo hakari generate` added lines
-  that weren't needed.
+  - With `platforms` set, dependencies under `cfg(true)` and
+    `cfg(debug_assertions)` are now taken into account, matching Cargo.
 
 - `cargo hakari generate` now adds fewer lines that aren't needed.
 
-  For example, say that you have two crates, `server` and `cli`:
+  - For example, it could list `proc-macro2` and `quote` under
+    `[build-dependencies]`, even though the `thiserror` line under
+    `[dependencies]` already builds them with the features that your crates use.
+    It now checks the sections that Cargo builds together, rather than one at a
+    time. This also fixes a case where, with `final-excludes`, `verify` failed
+    right after `generate`.
+  - With `unify-target-host = "none"` and `resolver = "2"` or `"3"`, a
+    dependency is allowed to have different features for the target and the
+    host. Previously, `generate` added lines for it anyway, and `verify` still
+    failed.
+  - If you set `platforms`, some lines may move from the top-level sections to
+    the `[target.<triple>]` sections. This is rare with `resolver = "2"` and
+    `"3"`, and more common with `resolver = "1"`.
+
+- `cargo hakari verify` had two other bugs:
+
+  - It could fail without saying which dependency was the problem, if that
+    dependency had one set of features for the target and a different one for
+    the host (that is, for build scripts and proc macros). It now shows that
+    dependency and how it was built, and no longer reports packages in
+    `final-excludes`.
+  - It always failed if `output-single-feature = true` was set. It now ignores
+    this option.
+
+- Workspace-hacks created by `cargo hakari init` no longer get unused dependency
+  warnings on Rust 1.100 and above. (Older versions of Cargo warn about an
+  unused manifest key instead.) `generate` doesn't change this part of an
+  existing `Cargo.toml`, so to fix an existing workspace-hack, add this outside
+  the `HAKARI SECTION` comments:
 
   ```toml
-  # server/Cargo.toml
-  [dependencies]
-  thiserror = "=2.0.12"
-  tokio = { version = "=1.45.0", features = ["macros"] }
-
-  # cli/Cargo.toml
-  [dependencies]
-  thiserror = { version = "=2.0.12", default-features = false }
+  [lints.cargo]
+  unused_dependencies = "allow"
   ```
 
-  Here, `cli` turns off `thiserror`'s default features, and only `server` builds
-  `tokio-macros`, a proc macro which needs `syn` with `full`. So
-  `cargo hakari generate` lists `thiserror` and `syn`. Previously, it also
-  listed `proc-macro2` and `quote`:
+- `cargo-hakari` now finds `cargo` correctly in more cases.
 
-  ```toml
-  # workspace-hack/Cargo.toml
-  [dependencies]
-  thiserror = { version = "2" }
+  - If the `CARGO` environment variable isn't set, which happens if you run
+    `cargo-hakari` directly, it looks up `cargo` on `PATH`. Previously, it
+    looked in the current directory.
+  - If `CARGO` isn't valid UTF-8, `cargo-hakari` no longer panics, and it reads
+    the package graph with that `cargo` rather than the one on `PATH`.
 
-  [build-dependencies]
-  proc-macro2 = { version = "1" }
-  quote = { version = "1" }
-  syn = { version = "2", features = ["full"] }
-  ```
-
-  Your crates always build `proc-macro2` and `quote` with their `default`
-  feature, but the `syn` line by itself builds them without it. `cargo hakari`
-  used to check that line without looking at the `thiserror` line, so it listed
-  both of them. Cargo always builds the two lines together, and the `thiserror`
-  line turns that feature on, so `cargo hakari generate` now leaves out
-  `proc-macro2` and `quote`:
-
-  ```toml
-  # workspace-hack/Cargo.toml
-  [dependencies]
-  thiserror = { version = "2" }
-
-  [build-dependencies]
-  syn = { version = "2", features = ["full"] }
-  ```
-
-  This also fixes a case where, with `final-excludes`, `cargo hakari verify`
-  failed right after `cargo hakari generate`.
-
-  If you set `platforms`, some lines may also move from the top-level sections
-  to the `[target.<triple>]` sections. This is rare with `resolver = "2"` and
-  `"3"`, and more common with `resolver = "1"`.
+- If `hakari-package` isn't set in `hakari.toml`, commands other than `init` now
+  exit with an error that says how to set it, rather than panicking.
 
 ## [0.9.39] - 2026-09-19
 

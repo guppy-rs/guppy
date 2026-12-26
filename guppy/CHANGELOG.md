@@ -3,31 +3,48 @@
 <!-- next-header -->
 ## Unreleased - ReleaseDate
 
+This release makes guppy match Cargo more closely, both for platform-specific dependencies and for dev-dependencies in `CargoSet`. It also fixes incorrect results for package and feature sets that contain only part of a dependency cycle. If you turn off debug assertions through `RUSTFLAGS`, you'll need to call the new `Platform::set_debug_assertions` method.
+
 ### Added
 
-- `CargoOptions` now has accessors for each of its options: `resolver`, `include_dev`, `initials_platform`, `target_platform`, `host_platform`, and `omitted_packages`. For example, these can be used to read the options that a `CargoSet` was built with, through `CargoSet::inputs`.
-- `platform::Cfg`, a type for custom cfgs such as `tokio_unstable` or `foo="bar"`. `Platform` has new methods to set and read these: `add_cfgs`, `cfgs` and `has_cfg`. They replace `add_flags`, `flags` and `has_flag`, which are now deprecated. The related types `CfgName` and `CfgKeyValue` are also in `platform`, and `CfgError` and `CfgErrorKind` are in `errors`.
-- `CargoOptions::platform_for` returns the platform that a package's dependencies are evaluated against, given the platform the package is built for and the kind of dependency. Normal and dev-dependencies are evaluated against the platform the package is built for, and build dependencies are always evaluated against the host platform.
+- Platforms now support custom cfgs such as `tokio_unstable` or `foo="bar"`, through target-spec's new `Cfg` type.
+
+  - `Platform::add_cfgs`, `Platform::cfgs` and `Platform::has_cfg` set and read them. These replace `add_flags`, `flags` and `has_flag`, which are now deprecated.
+  - `Cfg`, `CfgName` and `CfgKeyValue` are in `guppy::platform`, and `CfgError` and `CfgErrorKind` are in `guppy::errors`.
+
+- You can now find out how a set of `CargoOptions` is configured, for example for the options returned by `CargoSet::inputs`.
+
+  - There's a new accessor for each option: `resolver`, `include_dev`, `initials_platform`, `target_platform`, `host_platform` and `omitted_packages`.
+  - `CargoOptions::platform_for` returns the platform that a package's dependencies are evaluated against, given the platform the package is built for and the kind of dependency.
+
+### Changed
+
+- Builtin targets updated to Rust 1.99.
 
 ### Fixed
 
-- Dependencies under `[target.'cfg(true)'.dependencies]` are now enabled when evaluated against specific platforms, matching Cargo 1.88 and above. Previously, they were always treated as disabled.
+- Platform-specific dependencies that Cargo builds are no longer treated as disabled when evaluated against specific platforms. This applies to:
 
-- Dependencies under custom key-value cfgs, such as `[target.'cfg(foo = "bar")'.dependencies]`, are now enabled when evaluated against specific platforms that have the cfg set. Previously, `cfg(foo = "bar")` was treated as false on every platform.
+  - `[target.'cfg(true)'.dependencies]`, matching Cargo 1.88 and above.
+  - Custom key-value cfgs, such as `[target.'cfg(foo = "bar")'.dependencies]`, on platforms that have the cfg set.
+  - `[target.'cfg(debug_assertions)'.dependencies]`, which are now enabled by default, even for release builds, as in Cargo. To turn them off, call `Platform::set_debug_assertions(false)`.
+  - Custom cfgs on platforms created by `Platform::new_custom_cfg`. These are now read from the `rustc --print=cfg` output, along with whether debug assertions are on. Previously, custom cfgs such as `tokio_unstable` were ignored.
 
-- `Platform::new_custom_cfg` now sets custom cfgs that are in the `rustc --print=cfg` output, such as `tokio_unstable`. Previously, these cfgs were ignored.
+- `CargoSet` now follows the same dev-dependencies as Cargo does, if dev-dependencies are included. Cargo only builds the dev-dependencies of the packages that you ask it to build (the _initials_).
 
-- Dependencies under `[target.'cfg(debug_assertions)'.dependencies]` are now enabled by default when evaluated against specific platforms, matching Cargo. To turn this off, use the new `Platform::set_debug_assertions` method. Previously, they were always treated as disabled.
+  - `CargoSet` no longer follows the dev-dependencies of build dependencies and proc macros that aren't initials ([#845]). For example, say you're building `app`, which depends on a proc macro `pm` in the same workspace. Previously, `CargoSet` followed the dev-dependencies of both `app` and `pm`. Now, it only follows those of `app`. As part of this fix, `CargoLinkContext::considers_dev_deps` now returns false for the dev-dependencies of `pm`.
 
-- With `InitialsPlatform::Host`, versions 2 and 3 of the Cargo feature resolver now follow the dev-dependencies of initials if they are included. Previously, `CargoSet` could be missing those dev-dependencies, the features they enable, and any optional dependencies turned on by those features.
+    Thanks [ThomWright](https://github.com/ThomWright) for your first contribution!
 
-- `CargoSet` no longer follows the dev-dependencies of build dependencies and proc macros that aren't initials.
+  - With `InitialsPlatform::Host`, versions 2 and 3 of the resolver now follow the dev-dependencies of initials. Previously, `CargoSet` could be missing those dev-dependencies, the features they enable, and any optional dependencies turned on by those features.
 
-  For example, say you're building `app`, and `app` depends on a proc macro `pm` in the same workspace. Previously, if dev-dependencies were included, `CargoSet` would follow the dev-dependencies of both `app` and `pm`. Now, it only follows the dev-dependencies of `app`, which matches what Cargo does. Build dependencies had the same problem as proc macros ([#845]).
+- Package and feature sets that contain only part of a dependency cycle now return correct results. (Cycles usually involve dev-dependencies.) You can get such a set from methods like `resolve_ids`, `resolve_with`, `filter` or `difference`, or from a `CargoSet`. Previously, for these sets:
 
-  As part of this fix, `CargoLinkContext::considers_dev_deps` now returns false for the dev-dependencies of packages like `pm`.
+  - `root_ids`, `root_packages` and `root_features` could include packages or features that aren't roots, and leave out ones that are.
+  - `package_ids`, `packages`, `feature_ids`, `features` and `packages_with_features` could return items out of topological order.
+  - `links` and `conditional_links` could return links out of order, or leave some out.
 
-  Thanks [ThomWright](https://github.com/ThomWright) for your first contribution!
+- `root_ids`, `root_packages` and `root_features` now return roots in topological order. Previously, if the roots were part of a dependency cycle, they could be returned in any order, rather than in the order that the documentation describes. Other roots may also be in a different order than before.
 
 [#845]: https://github.com/guppy-rs/guppy/issues/845
 
