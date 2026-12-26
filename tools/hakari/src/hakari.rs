@@ -3316,6 +3316,89 @@ mod tests {
     }
 
     #[test]
+    fn verify_error_if_target_and_host_differ() {
+        // Verification should fail, and only report `x`.
+        //
+        // * `x` is built with `p` for the target, because `one` asks for it,
+        //   and without `p` for the host, as a dependency of the proc macro
+        //   `mac`. That's an error, even though the target and the host each
+        //   build `x` in only one way.
+        // * `one` builds `excluded` with `y`, and `two` builds it without `y`.
+        //   But `excluded` is a final exclude, so that isn't an error.
+        // * `mac` is only built in one way, so it isn't an error. The test also
+        //   turns on `output_single_feature`, which makes hakari list such
+        //   packages in the generated output. Verification still mustn't report
+        //   them.
+        let workspace = TempWorkspace::new(
+            &[
+                (
+                    "excluded",
+                    r#"
+                    [features]
+                    y = []
+                    "#,
+                ),
+                (
+                    "mac",
+                    r#"
+                    [lib]
+                    proc-macro = true
+
+                    [dependencies]
+                    x = { path = "../x" }
+                    "#,
+                ),
+                (
+                    "x",
+                    r#"
+                    [features]
+                    p = []
+                    "#,
+                ),
+            ],
+            &[
+                (
+                    "one",
+                    r#"
+                    [dependencies]
+                    excluded = { path = "../../third-party/excluded", features = ["y"] }
+                    mac = { path = "../../third-party/mac" }
+                    x = { path = "../../third-party/x", features = ["p"] }
+                    "#,
+                ),
+                (
+                    "two",
+                    r#"
+                    [dependencies]
+                    excluded = { path = "../../third-party/excluded" }
+                    "#,
+                ),
+            ],
+        );
+        let graph = workspace.graph();
+        let find = |name| {
+            graph
+                .packages()
+                .find(|package| package.name() == name)
+                .expect("package is in the graph")
+                .id()
+        };
+        for output_single_feature in [false, true] {
+            let mut builder = shared_triple_builder(&graph, &[None]);
+            builder
+                .set_output_single_feature(output_single_feature)
+                .add_final_excludes([find("excluded")])
+                .expect("excluded is known to the graph");
+            let errs = builder.verify().expect_err("x is built in two ways");
+            assert_eq!(
+                errs.dependency_ids,
+                BTreeSet::from([find("x")]),
+                "with output_single_feature set to {output_single_feature}",
+            );
+        }
+    }
+
+    #[test]
     fn target_and_host_lines_simulated_in_one_build() {
         // Hakari shouldn't add `quote`.
         //

@@ -114,6 +114,15 @@ generate --diff` in CI, it may fail until you regenerate the workspace-hack.
   log = { version = "0.4", default-features = false, features = ["std"] }
   ```
 
+- `cargo hakari verify` could fail without saying which dependency was the
+  problem. This happened if a dependency was built with one set of features for
+  the target, and a different one for the host (that is, for build scripts and
+  proc macros). `verify` now shows that dependency, and how it was built. It
+  also no longer reports packages that are in `final-excludes`.
+
+- If `output-single-feature = true` was set in `hakari.toml`, `cargo hakari
+  verify` always failed. It now ignores this option.
+
 - `cargo hakari generate` now adds fewer lines that aren't needed.
 
   For example, say that you have two crates, `server` and `cli`:

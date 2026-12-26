@@ -41,6 +41,12 @@
 
   The generated output may have new lines as a result. In rare cases, one of them
   isn't strictly needed, which is harmless.
+- `VerifyErrors::dependency_ids` now includes dependencies that are built with
+  one set of features for the target, and a different one for the host.
+  Previously, verification failed without listing them. The field also no longer
+  includes final excludes.
+- `HakariBuilder::verify` always failed if `output_single_feature` was set to
+  true. It now ignores this option.
 - Hakari now adds fewer lines that aren't needed. Previously, it could check
   what one section builds, such as `[build-dependencies]`, without the other
   sections that Cargo builds along with it. With final excludes, the generated
