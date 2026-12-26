@@ -110,15 +110,11 @@ mod test {
                 option::of(workspace.proptest1_id_strategy()),
             );
             proptest!(|(builder in strategy)| {
-                let summary = builder.to_summary().unwrap_or_else(|err| {
-                    panic!("for fixture {name}, builder -> summary conversion failed: {err}");
-                });
+                let summary = builder.to_summary();
                 let builder2 = summary.to_hakari_builder(graph).unwrap_or_else(|err| {
                     panic!("for fixture {name}, summary -> builder conversion failed: {err}");
                 });
-                let summary2 = builder2.to_summary().unwrap_or_else(|err| {
-                    panic!("for fixture {name}, second builder -> summary conversion failed: {err}");
-                });
+                let summary2 = builder2.to_summary();
                 assert_eq!(summary, summary2, "summary roundtripped correctly");
             });
         }
@@ -279,7 +275,7 @@ mod test {
             ),
         );
         proptest!(|((builder, registries, output, moves) in strategy)| {
-            let mut summary = builder.to_summary().expect("builder converted to a summary");
+            let mut summary = builder.to_summary();
             summary.registries = registries;
             let (exact_versions, absolute_paths, builder_summary) = output;
             let config = HakariConfig {

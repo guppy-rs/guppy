@@ -9,10 +9,7 @@ use crate::{
     HakariBuilder, HakariOutputOptions, TomlOutError, UnifyTargetHost,
     hakari::{DepFormatVersion, WorkspaceHackLineStyle},
 };
-use guppy::{
-    errors::TargetSpecError,
-    graph::{PackageGraph, cargo::CargoResolverVersion, summaries::PackageSetSummary},
-};
+use guppy::graph::{PackageGraph, cargo::CargoResolverVersion, summaries::PackageSetSummary};
 use serde::{
     Deserialize, Deserializer, Serialize,
     de::{MapAccess, Visitor, value::MapAccessDeserializer},
@@ -205,11 +202,8 @@ impl HakariBuilderSummary {
     /// Creates a new `HakariBuilderSummary` from a builder.
     ///
     /// Requires the `cli-support` feature to be enabled.
-    ///
-    /// Returns an error if there are any custom platforms. Serializing custom platforms is
-    /// currently unsupported.
-    pub fn new(builder: &HakariBuilder<'_>) -> Result<Self, TargetSpecError> {
-        Ok(Self {
+    pub fn new(builder: &HakariBuilder<'_>) -> Self {
+        Self {
             hakari_package: builder
                 .hakari_package()
                 .map(|package| package.name().to_string()),
@@ -237,7 +231,7 @@ impl HakariBuilderSummary {
             output_single_feature: builder.output_single_feature(),
             dep_format_version: builder.dep_format_version,
             workspace_hack_line_style: builder.workspace_hack_line_style,
-        })
+        }
     }
 
     /// Creates a `HakariBuilder` from this summary and a `PackageGraph`.
@@ -293,10 +287,7 @@ impl HakariBuilder<'_> {
     /// Converts this `HakariBuilder` to a serializable summary.
     ///
     /// Requires the `cli-support` feature to be enabled.
-    ///
-    /// Returns an error if there are any custom platforms. Serializing custom platforms is
-    /// currently unsupported.
-    pub fn to_summary(&self) -> Result<HakariBuilderSummary, TargetSpecError> {
+    pub fn to_summary(&self) -> HakariBuilderSummary {
         HakariBuilderSummary::new(self)
     }
 }
@@ -431,7 +422,7 @@ mod tests {
             "your-registry is correct"
         );
 
-        let summary2 = builder.to_summary().expect("builder => summary conversion");
+        let summary2 = builder.to_summary();
         let builder2 = summary
             .to_hakari_builder(JsonFixture::metadata_alternate_registries().graph())
             .expect("summary2 => builder2 conversion");
