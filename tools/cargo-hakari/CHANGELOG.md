@@ -114,6 +114,60 @@ generate --diff` in CI, it may fail until you regenerate the workspace-hack.
   log = { version = "0.4", default-features = false, features = ["std"] }
   ```
 
+- `cargo hakari generate` now adds fewer lines that aren't needed.
+
+  For example, say that you have two crates, `server` and `cli`:
+
+  ```toml
+  # server/Cargo.toml
+  [dependencies]
+  thiserror = "=2.0.12"
+  tokio = { version = "=1.45.0", features = ["macros"] }
+
+  # cli/Cargo.toml
+  [dependencies]
+  thiserror = { version = "=2.0.12", default-features = false }
+  ```
+
+  Here, `cli` turns off `thiserror`'s default features, and only `server` builds
+  `tokio-macros`, a proc macro which needs `syn` with `full`. So
+  `cargo hakari generate` lists `thiserror` and `syn`. Previously, it also
+  listed `proc-macro2` and `quote`:
+
+  ```toml
+  # workspace-hack/Cargo.toml
+  [dependencies]
+  thiserror = { version = "2" }
+
+  [build-dependencies]
+  proc-macro2 = { version = "1" }
+  quote = { version = "1" }
+  syn = { version = "2", features = ["full"] }
+  ```
+
+  Your crates always build `proc-macro2` and `quote` with their `default`
+  feature, but the `syn` line by itself builds them without it. `cargo hakari`
+  used to check that line without looking at the `thiserror` line, so it listed
+  both of them. Cargo always builds the two lines together, and the `thiserror`
+  line turns that feature on, so `cargo hakari generate` now leaves out
+  `proc-macro2` and `quote`:
+
+  ```toml
+  # workspace-hack/Cargo.toml
+  [dependencies]
+  thiserror = { version = "2" }
+
+  [build-dependencies]
+  syn = { version = "2", features = ["full"] }
+  ```
+
+  This also fixes a case where, with `final-excludes`, `cargo hakari verify`
+  failed right after `cargo hakari generate`.
+
+  If you set `platforms`, some lines may also move from the top-level sections
+  to the `[target.<triple>]` sections. This is rare with `resolver = "2"` and
+  `"3"`, and more common with `resolver = "1"`.
+
 ## [0.9.39] - 2026-09-19
 
 ### Added

@@ -113,8 +113,6 @@ libc = { version = "0.2" }
 log = { version = "0.4", default-features = false, features = ["std"] }
 memchr = { version = "2", features = ["libc"] }
 petgraph = { version = "0.4" }
-proc-macro2 = { version = "0.4" }
-quote = { version = "0.6" }
 rand_core = { version = "0.3", default-features = false, features = ["alloc", "std"] }
 regex-syntax = { version = "0.6" }
 serde = { version = "1", features = ["derive", "rc"] }
