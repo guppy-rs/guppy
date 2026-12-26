@@ -145,6 +145,8 @@ mod proptest_helpers;
 mod registry;
 #[cfg(feature = "cli-support")]
 pub mod summaries;
+#[cfg(test)]
+mod tests;
 mod toml_out;
 pub mod verify;
 
