@@ -197,11 +197,8 @@ impl<'g> FeatureSet<'g> {
     ///
     /// Returns an error if this package ID was unknown.
     pub fn contains_package(&self, package_id: &PackageId) -> Result<bool, Error> {
-        let package = self.graph.package_graph.metadata(package_id)?;
-        Ok(self
-            .graph
-            .feature_ixs_for_package_ix(package.package_ix())
-            .any(|feature_ix| self.core.contains(feature_ix)))
+        let package_ix = self.graph.package_graph.package_ix(package_id)?;
+        Ok(self.contains_package_ix(package_ix))
     }
 
     /// Creates a new `FeatureQuery` from this set in the specified direction.
@@ -456,11 +453,7 @@ impl<'g> FeatureSet<'g> {
         let graph = self.graph;
         self.core
             .topo(graph.dep_graph(), graph.sccs(), direction)
-            .map(move |feature_ix| {
-                graph
-                    .metadata_for_node(graph.dep_graph()[feature_ix])
-                    .expect("feature node should be known")
-            })
+            .map(move |feature_ix| graph.metadata_for_ix(feature_ix))
     }
 
     /// Iterates over package metadatas and their corresponding features, in topological order in
@@ -540,11 +533,7 @@ impl<'g> FeatureSet<'g> {
         self.core
             .roots(feature_graph.dep_graph(), feature_graph.sccs(), direction)
             .into_iter()
-            .map(move |feature_ix| {
-                feature_graph
-                    .metadata_for_node(feature_graph.dep_graph()[feature_ix])
-                    .expect("feature node should be known")
-            })
+            .map(move |feature_ix| feature_graph.metadata_for_ix(feature_ix))
     }
 
     /// Creates an iterator over `ConditionalLink` instances in the direction specified.
@@ -606,7 +595,6 @@ impl<'g> FeatureSet<'g> {
     }
 
     /// Returns true if this feature set contains the given package ix.
-    #[allow(dead_code)]
     pub(in crate::graph) fn contains_package_ix(&self, package_ix: NodeIndex<PackageIx>) -> bool {
         self.graph
             .feature_ixs_for_package_ix(package_ix)

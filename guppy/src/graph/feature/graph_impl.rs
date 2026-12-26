@@ -112,11 +112,8 @@ impl<'g> FeatureGraph<'g> {
         &self,
         feature_id: impl Into<FeatureId<'g>>,
     ) -> Result<FeatureMetadata<'g>, Error> {
-        let feature_id = feature_id.into();
-        let feature_node = FeatureNode::from_id(self, feature_id)
-            .ok_or_else(|| Error::unknown_feature_id(feature_id))?;
-        self.metadata_for_node(feature_node)
-            .ok_or_else(|| Error::unknown_feature_id(feature_id))
+        let feature_ix = self.feature_ix(feature_id.into())?;
+        Ok(self.metadata_for_ix(feature_ix))
     }
 
     /// Returns all known features for a package.
@@ -1058,16 +1055,6 @@ impl FeatureNode {
 
     pub(in crate::graph) fn package_ix(&self) -> NodeIndex<PackageIx> {
         self.package_ix
-    }
-
-    pub(in crate::graph) fn package_id_and_feature_label<'g>(
-        &self,
-        graph: &'g PackageGraph,
-    ) -> (&'g PackageId, FeatureLabel<'g>) {
-        let package_id = &graph.dep_graph[self.package_ix];
-        let metadata = graph.metadata(package_id).unwrap();
-        let feature_label = metadata.feature_idx_to_label(self.feature_idx);
-        (package_id, feature_label)
     }
 }
 
