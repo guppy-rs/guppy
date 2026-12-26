@@ -15,6 +15,12 @@
 //! [`CargoSet::new`](guppy::graph::cargo::CargoSet::new). If, in the result, the
 //! [`output_map`](crate::Hakari::output_map) is empty, then features were unified.
 //!
+//! If [`UnifyTargetHost::None`](crate::UnifyTargetHost::None) is set,
+//! verification lets a dependency have one set of features for the target, and
+//! a different one for the host. The exception is version 1 of the Cargo
+//! resolver. It turns on features for the target and the host together, so
+//! verification still requires the two sets to be the same.
+//!
 //! [Structural excludes](Hakari::structural_excludes) can never be unified, so
 //! verification skips them even if they are built with more than one feature
 //! set.
@@ -32,9 +38,13 @@ use std::collections::BTreeSet;
 impl<'g> HakariBuilder<'g> {
     /// Verify that `hakari` worked properly.
     ///
-    /// Returns `Ok(())` if only one version of every third-party dependency was built, or a list of
-    /// errors if at least one third-party dependency had more than one version built.
-    /// [Structural excludes](Hakari::structural_excludes) are skipped.
+    /// Returns `Ok(())` if only one version of every third-party dependency was
+    /// built, or a list of errors if at least one third-party dependency had
+    /// more than one version built. (With
+    /// [`UnifyTargetHost::None`](crate::UnifyTargetHost::None), a dependency
+    /// can be built differently for the target and the host. See the module
+    /// documentation for details.) [Structural
+    /// excludes](Hakari::structural_excludes) are skipped.
     ///
     /// For more about how this works, see the documentation for the [`verify`](crate::verify)
     /// module.
@@ -50,7 +60,8 @@ impl<'g> HakariBuilder<'g> {
         } else {
             // Every package in the output still needs to be unified. That
             // includes a package whose features are different for the target
-            // and the host, even if there's only one feature set for each.
+            // and the host, unless `UnifyTargetHost::None` allows the
+            // difference.
             let dependency_ids = hakari
                 .output_map
                 .values()

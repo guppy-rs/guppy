@@ -565,12 +565,18 @@ pub enum UnifyTargetHost {
     /// This is the most conservative option, but it means that some dependencies may be built with
     /// two different sets of features. In this mode, Hakari will likely be significantly less
     /// efficient.
+    ///
+    /// With this option, [`verify`](HakariBuilder::verify) allows a dependency
+    /// to have one set of features for the target, and a different one for the
+    /// host. The exception is version 1 of the Cargo resolver. It turns on
+    /// features for the target and the host together, so `verify` still
+    /// requires the two sets to be the same.
     None,
 
     /// Automatically choose between the [`UnifyIfBoth`](Self::UnifyIfBoth) and the
     /// [`ReplicateTargetOnHost`](Self::ReplicateTargetOnHost) options:
     /// * If the workspace contains proc macros, or crates that are build dependencies of other
-    ///   crates, choose the `ReplicateTargetAsHost` strategy.
+    ///   crates, choose the `ReplicateTargetOnHost` strategy.
     /// * Otherwise, choose the `UnifyIfBoth` strategy.
     ///
     /// This is the default behavior.
@@ -1644,7 +1650,29 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
     ) where
         'g: 'a,
     {
+        let independent = match unify_target_host {
+            UnifyTargetHostImpl::None => !resolver_unifies_target_and_host(self.builder.resolver),
+            UnifyTargetHostImpl::UnifyIfBoth | UnifyTargetHostImpl::ReplicateTargetOnHost => false,
+        };
         for (input, dep_id, v) in values {
+            if independent {
+                // `UnifyTargetHost::None` is set, and the resolver is version 2
+                // or 3, which keeps the target's features apart from the
+                // host's. So we decide separately whether this dependency needs
+                // a line for the target, and whether it needs one for the host.
+                for (build_platform, inner) in v.inner_maps() {
+                    let min_ways = if self.builder.output_single_feature {
+                        1
+                    } else {
+                        2
+                    };
+                    if inner.len() >= min_ways {
+                        self.insert_inner(input, build_platform, dep_id, inner);
+                    }
+                }
+                continue;
+            }
+
             let describe = v.describe();
             describe.insert(
                 self.builder.output_single_feature,
@@ -2030,6 +2058,22 @@ fn resolver_ignores_platforms(resolver: CargoResolverVersion) -> bool {
         CargoResolverVersion::V2 | CargoResolverVersion::V3 => false,
         // `CargoResolverVersion` is non-exhaustive. We expect any new version
         // to look at platforms, like versions 2 and 3 do.
+        _ => false,
+    }
+}
+
+/// Returns true if, with this version of the resolver, Cargo turns on the same
+/// features of a package for the target and the host within each build.
+///
+/// A package can still have different features for the two across builds. For
+/// example, `cargo build -p a` might only build `syn` for the target, and
+/// `cargo build -p b` might only build it for the host, with more features.
+fn resolver_unifies_target_and_host(resolver: CargoResolverVersion) -> bool {
+    match resolver {
+        CargoResolverVersion::V1 | CargoResolverVersion::V1Install => true,
+        CargoResolverVersion::V2 | CargoResolverVersion::V3 => false,
+        // `CargoResolverVersion` is non-exhaustive. We expect any new version
+        // to keep the two apart, like versions 2 and 3 do.
         _ => false,
     }
 }
@@ -3316,6 +3360,195 @@ mod tests {
     }
 
     #[test]
+    fn target_and_host_can_differ_without_unification() {
+        // With version 2 of the resolver and `UnifyTargetHost::None`, hakari
+        // looks at the target and the host separately, and only adds a line if
+        // a package is built in more than one way for one of them.
+        //
+        // `one` uses the proc macro `mac-one`, and `two` uses `mac-two`. The
+        // dependencies of proc macros are built for the host.
+        //
+        // * `x` is built with `p` for the target, and with `q` for the host.
+        //   That's allowed, so `x` isn't in the output.
+        // * `y` is built both with and without `p` for the target, but only
+        //   with `q` for the host. So hakari only adds it to `[dependencies]`.
+        // * `z` is built both with and without `q` for the host, but only with
+        //   `p` for the target. So hakari only adds it to
+        //   `[build-dependencies]`.
+        let workspace = TempWorkspace::new(
+            &[
+                (
+                    "mac-one",
+                    r#"
+                    [lib]
+                    proc-macro = true
+
+                    [dependencies]
+                    x = { path = "../x", features = ["q"] }
+                    y = { path = "../y", features = ["q"] }
+                    z = { path = "../z", features = ["q"] }
+                    "#,
+                ),
+                (
+                    "mac-two",
+                    r#"
+                    [lib]
+                    proc-macro = true
+
+                    [dependencies]
+                    z = { path = "../z" }
+                    "#,
+                ),
+                ("x", "[features]\np = []\nq = []\n"),
+                ("y", "[features]\np = []\nq = []\n"),
+                ("z", "[features]\np = []\nq = []\n"),
+            ],
+            &[
+                (
+                    "one",
+                    r#"
+                    [dependencies]
+                    mac-one = { path = "../../third-party/mac-one" }
+                    x = { path = "../../third-party/x", features = ["p"] }
+                    y = { path = "../../third-party/y", features = ["p"] }
+                    z = { path = "../../third-party/z", features = ["p"] }
+                    "#,
+                ),
+                (
+                    "two",
+                    r#"
+                    [dependencies]
+                    mac-two = { path = "../../third-party/mac-two" }
+                    y = { path = "../../third-party/y" }
+                    "#,
+                ),
+            ],
+        );
+        let graph = workspace.graph();
+        let mut builder = shared_triple_builder(&graph, &[None]);
+        builder.set_unify_target_host(UnifyTargetHost::None);
+        let section = |build_platform, packages: &[(&'static str, &'static str)]| OutputSection {
+            triple: None,
+            build_platform,
+            packages: packages
+                .iter()
+                .map(|&(name, feature)| (name, BTreeSet::from([feature])))
+                .collect(),
+        };
+
+        let hakari = builder.clone().compute();
+        assert_eq!(
+            OutputSection::all(&hakari),
+            [
+                section(BuildPlatform::Target, &[("y", "p")]),
+                section(BuildPlatform::Host, &[("z", "q")]),
+            ],
+        );
+        workspace.assert_verifies(&[None], &hakari);
+
+        // `output_single_feature` also adds packages that are only built in one
+        // way, so both sections list all of `x`, `y` and `z`. `[dependencies]`
+        // still only gets `p`, and `[build-dependencies]` only gets `q`.
+        builder.set_output_single_feature(true);
+        let hakari = builder.compute();
+        let sections = OutputSection::all(&hakari)
+            .into_iter()
+            .map(|section| {
+                let packages = ["x", "y", "z"]
+                    .map(|name| section.packages.get(name).cloned().unwrap_or_default());
+                (section.build_platform, packages)
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            sections,
+            [
+                (
+                    BuildPlatform::Target,
+                    ["p", "p", "p"].map(|f| BTreeSet::from([f]))
+                ),
+                (
+                    BuildPlatform::Host,
+                    ["q", "q", "q"].map(|f| BTreeSet::from([f]))
+                ),
+            ],
+        );
+    }
+
+    #[test]
+    fn target_and_host_lines_both_needed_with_resolver_1() {
+        // With version 1 of the resolver, `x` needs a line for the target and
+        // one for the host, even with `UnifyTargetHost::None`. That's because
+        // version 1 turns on the same features for both.
+        //
+        // In the first case below, `x` is built with and without `p` for the
+        // target, but only with `q` for the host. With only a `p` line in
+        // `[dependencies]`, `one` would build `x` with `p` and `q` (its proc
+        // macro asks for `q`), but `two` and `three` would build it with only
+        // `p`. A `q` line in `[build-dependencies]` turns on `q` for all three.
+        //
+        // The second case is the same, with the target and host swapped.
+        let macros = [
+            (
+                "mac-plain",
+                "[lib]\nproc-macro = true\n[dependencies]\nx = { path = \"../x\" }\n",
+            ),
+            (
+                "mac-q",
+                "[lib]\nproc-macro = true\n[dependencies]\n\
+                 x = { path = \"../x\", features = [\"q\"] }\n",
+            ),
+            (
+                "mac-p",
+                "[lib]\nproc-macro = true\n[dependencies]\n\
+                 x = { path = \"../x\", features = [\"p\"] }\n",
+            ),
+            ("x", "[features]\np = []\nq = []\n"),
+        ];
+        let mac = |name| format!("[dependencies.{name}]\npath = \"../../third-party/{name}\"\n");
+        let x = |features| {
+            format!("[dependencies.x]\npath = \"../../third-party/x\"\nfeatures = {features}\n")
+        };
+        let cases = [
+            (
+                "two ways for the target",
+                [mac("mac-q"), x("[\"p\"]"), x("[]")],
+                ["p", "q"],
+            ),
+            (
+                "two ways for the host",
+                [x("[\"q\"]"), mac("mac-p"), mac("mac-plain")],
+                ["q", "p"],
+            ),
+        ];
+        for (description, [one, two, three], [target_feature, host_feature]) in cases {
+            let workspace =
+                TempWorkspace::new(&macros, &[("one", &one), ("two", &two), ("three", &three)]);
+            let graph = workspace.graph();
+            for resolver in [CargoResolverVersion::V1, CargoResolverVersion::V1Install] {
+                let mut builder = shared_triple_builder(&graph, &[None]);
+                builder
+                    .set_resolver(resolver)
+                    .set_unify_target_host(UnifyTargetHost::None);
+                let hakari = builder.compute();
+                assert_eq!(
+                    OutputSection::all(&hakari),
+                    [
+                        (BuildPlatform::Target, target_feature),
+                        (BuildPlatform::Host, host_feature),
+                    ]
+                    .map(|(build_platform, feature)| OutputSection {
+                        triple: None,
+                        build_platform,
+                        packages: BTreeMap::from([("x", BTreeSet::from([feature]))]),
+                    }),
+                    "{description}, with resolver {resolver:?}",
+                );
+                workspace.assert_verifies(&[None], &hakari);
+            }
+        }
+    }
+
+    #[test]
     fn verify_error_if_target_and_host_differ() {
         // Verification should fail, and only report `x`.
         //
@@ -4002,7 +4235,20 @@ mod tests {
             }
             let root = dir.path().join("workspace");
             for (name, manifest) in members {
-                write_package(&root.join(name), name, manifest);
+                // Like `cargo hakari manage-deps`, make every member depend on
+                // the workspace-hack. Then every member also builds the
+                // packages that the workspace-hack lists. For example, a member
+                // that only built a package for the host might start building
+                // it for the target too.
+                //
+                // Without the dependency, verification turns on the
+                // workspace-hack's features, but it doesn't build a package
+                // only because the workspace-hack lists it. So it could miss a
+                // problem.
+                let manifest = format!(
+                    "{manifest}\n[dependencies.workspace-hack]\npath = \"../workspace-hack\"\n"
+                );
+                write_package(&root.join(name), name, &manifest);
             }
             write_package(&root.join("workspace-hack"), "workspace-hack", "");
             fs::write(
@@ -4049,22 +4295,11 @@ mod tests {
             );
             let graph = self.graph();
             let mut builder = shared_triple_builder(&graph, flags);
-            builder.set_resolver(hakari.builder().resolver());
-            // Package IDs belong to a graph, so look up the final excludes again.
-            let old_graph = hakari.builder().graph();
-            let final_excludes: BTreeSet<_> = hakari
-                .builder()
-                .final_excludes
-                .iter()
-                .map(|id| old_graph.metadata(id).expect("ID is valid").name())
-                .collect();
             builder
-                .add_final_excludes(
-                    graph
-                        .packages()
-                        .filter(|package| final_excludes.contains(package.name()))
-                        .map(|package| package.id()),
-                )
+                .set_resolver(hakari.builder().resolver())
+                .set_unify_target_host(hakari.builder().unify_target_host());
+            builder
+                .add_final_excludes(hakari.builder().final_excludes())
                 .expect("final excludes are in the graph");
             if let Err(errs) = builder.verify() {
                 panic!(
@@ -4339,7 +4574,7 @@ mod proptests {
         let strategy = (
             random_dependencies(&["b", "c"], ANY_TARGET),
             random_dependencies(&["c"], ANY_TARGET),
-            any::<[bool; 3]>(),
+            (any::<[bool; 3]>(), any::<UnifyTargetHost>()),
             vec(random_dependencies(&["a", "b", "c"], &[None]), 2..4),
             // Every member has these dependencies as well. They make it more likely
             // that a package is built in several ways in general, but only in one
@@ -4351,7 +4586,7 @@ mod proptests {
         );
         // Each case runs `cargo metadata` twice, which is slow.
         proptest!(ProptestConfig::with_cases(128), |(
-            (a_deps, b_deps, proc_macros, member_deps, unix_deps, resolver, final_exclude) in strategy
+            (a_deps, b_deps, (proc_macros, unify), member_deps, unix_deps, resolver, final_exclude) in strategy
         )| {
             let third_party: Vec<_> = ["a", "b", "c"]
                 .into_iter()
@@ -4384,7 +4619,7 @@ mod proptests {
             let graph = workspace.graph();
             let flags = &[None];
             let mut builder = shared_triple_builder(&graph, flags);
-            builder.set_resolver(resolver);
+            builder.set_resolver(resolver).set_unify_target_host(unify);
             builder
                 .add_final_excludes(
                     graph

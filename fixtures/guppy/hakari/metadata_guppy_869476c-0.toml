@@ -56,9 +56,6 @@ syn = { version = "1", features = ["full", "visit"] }
 [target.sparc-unknown-linux-gnu.dependencies]
 libc = { version = "0.2" }
 
-[target.sparc-unknown-linux-gnu.build-dependencies]
-libc = { version = "0.2" }
-
 ### END HAKARI SECTION
 
 # This part of the file should be preserved at the end.
