@@ -40,19 +40,22 @@ impl<'g> HakariBuilder<'g> {
     /// module.
     pub fn verify(mut self) -> Result<(), VerifyErrors<'g>> {
         self.verify_mode = true;
+        // With `output_single_feature`, the output also has packages that are
+        // only built in one way, and those aren't errors. So we turn the option
+        // off, even if the caller turned it on.
+        self.set_output_single_feature(false);
         let hakari = self.compute();
         if hakari.output_map.is_empty() {
             Ok(())
         } else {
-            let mut dependency_ids = BTreeSet::new();
-
-            for ((_, package_id), v) in &hakari.computed_map {
-                for (_, inner_map) in v.inner_maps() {
-                    if inner_map.len() > 1 {
-                        dependency_ids.insert(*package_id);
-                    }
-                }
-            }
+            // Every package in the output still needs to be unified. That
+            // includes a package whose features are different for the target
+            // and the host, even if there's only one feature set for each.
+            let dependency_ids = hakari
+                .output_map
+                .values()
+                .flat_map(|packages| packages.keys().copied())
+                .collect();
             Err(VerifyErrors {
                 hakari: Box::new(hakari),
                 dependency_ids,

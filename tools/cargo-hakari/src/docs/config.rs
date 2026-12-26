@@ -135,9 +135,9 @@
 //!
 //! Crates to remove at the end of computation.
 //!
-//! Unlike `traversal-excludes`, this only leaves out the packages that listed
-//! here. Their dependencies are still added to the workspace-hack if your
-//! workspace builds them with different features in different places.
+//! Unlike `traversal-excludes`, this only leaves out the listed packages. Their
+//! dependencies are still added to the workspace-hack if your workspace builds
+//! them with more than one feature set.
 //!
 //! Workspace crates excluded from the final output will not depend on the workspace-hack crate, and
 //! `cargo hakari manage-deps` will *remove* dependency edges rather than adding them.
