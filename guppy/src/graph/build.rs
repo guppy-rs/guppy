@@ -4,10 +4,10 @@
 use crate::{
     Error, PackageId,
     graph::{
-        BuildTargetImpl, BuildTargetKindImpl, DepRequiredOrOptional, DependencyReqImpl,
-        NamedFeatureDep, OwnedBuildTargetId, PackageGraph, PackageGraphData, PackageIx,
-        PackageLinkImpl, PackageMetadataImpl, PackagePublishImpl, PackageSourceImpl, WorkspaceImpl,
-        cargo_version_matches,
+        BuildTargetImpl, BuildTargetKindImpl, DepRequiredOrOptional, DependencyReqImpl, LinkReqs,
+        NamedFeatureDep, NamedLinkReqs, OwnedBuildTargetId, PackageGraph, PackageGraphData,
+        PackageIx, PackageLinkImpl, PackageLinkReqs, PackageMetadataImpl, PackagePublishImpl,
+        PackageSourceImpl, WorkspaceImpl, cargo_version_matches,
     },
     sorted_set::SortedSet,
 };
@@ -791,7 +791,7 @@ impl<'g> DependencyResolver<'g> {
     ) -> Result<
         (
             &'g Rc<PackageDataValue>,
-            impl Iterator<Item = &'g Dependency> + 'a + use<'g, 'a>,
+            impl Iterator<Item = &'g Dependency> + Clone + 'a + use<'g, 'a>,
         ),
         Error,
     > {
@@ -827,7 +827,7 @@ impl<'g> DependencyReqs<'g> {
         resolved_name: &'a str,
         package_data: &'a PackageDataValue,
         dep_kinds: &'a [DepKindInfo],
-    ) -> impl Iterator<Item = &'g Dependency> + 'a {
+    ) -> impl Iterator<Item = &'g Dependency> + Clone + 'a {
         self.reqs
             .iter()
             .filter_map(move |(req_resolved_name, dep)| {
@@ -866,36 +866,21 @@ impl PackageLinkImpl {
     fn new<'a>(
         from_id: &PackageId,
         resolved_name: &str,
-        deps: impl IntoIterator<Item = &'a Dependency>,
+        deps: impl Iterator<Item = &'a Dependency> + Clone,
     ) -> Result<Self, Box<Error>> {
         let mut version_req = None;
         let mut registry = None;
         let mut path = None;
-        let mut normal = DependencyReqImpl::default();
-        let mut build = DependencyReqImpl::default();
-        let mut dev = DependencyReqImpl::default();
+        let mut by_dep_name: Vec<NamedLinkReqs> = Vec::new();
 
-        // We hope that the dep name is the same for all of these, but it's not guaranteed.
-        let mut dep_name: Option<String> = None;
-        for dep in deps {
-            let rename_or_name = dep.rename.as_ref().unwrap_or(&dep.name);
-            match &dep_name {
-                Some(dn) => {
-                    if dn != rename_or_name {
-                        // XXX: warn or error on this?
-                    }
-                }
-                None => {
-                    dep_name = Some(rename_or_name.clone());
-                }
-            }
+        for dep in deps.clone() {
+            let dep_name = dep.rename.as_ref().unwrap_or(&dep.name);
 
             // Dev dependencies cannot be optional.
             if dep.kind == DependencyKind::Development && dep.optional {
                 return Err(Error::PackageGraphConstructError(format!(
                     "for package '{}': dev-dependency '{}' marked optional",
-                    from_id,
-                    dep_name.expect("dep_name set above"),
+                    from_id, dep_name,
                 ))
                 .into());
             }
@@ -912,39 +897,59 @@ impl PackageLinkImpl {
                 path = dep.path.clone().map(normalize_windows_path_on_unix);
             }
 
-            match dep.kind {
-                DependencyKind::Normal => normal.add_instance(from_id, dep)?,
-                DependencyKind::Build => build.add_instance(from_id, dep)?,
-                DependencyKind::Development => dev.add_instance(from_id, dep)?,
-                _ => {
-                    // unknown dependency kind -- can't do much with this!
-                    continue;
-                }
-            };
+            let position = by_dep_name
+                .iter()
+                .position(|named| named.dep_name == *dep_name)
+                .unwrap_or_else(|| {
+                    by_dep_name.push(NamedLinkReqs {
+                        dep_name: dep_name.clone(),
+                        reqs: LinkReqs::default(),
+                    });
+                    by_dep_name.len() - 1
+                });
+            by_dep_name[position].reqs.add_instance(from_id, dep)?;
         }
 
-        let dep_name = dep_name.ok_or_else(|| {
+        let version_req = version_req.ok_or_else(|| {
             Error::PackageGraphConstructError(format!(
                 "for package '{from_id}': no dependencies found matching '{resolved_name}'",
             ))
         })?;
-        let version_req = version_req.unwrap_or_else(|| {
-            panic!(
-                "requires at least one dependency instance: \
-                 from `{from_id}` to `{dep_name}` (resolved name `{resolved_name}`)"
-            )
-        });
+
+        let reqs = if by_dep_name.len() == 1 {
+            PackageLinkReqs::OneName(by_dep_name.remove(0))
+        } else {
+            let mut merged = LinkReqs::default();
+            for dep in deps {
+                merged.add_instance(from_id, dep)?;
+            }
+            PackageLinkReqs::ManyNames {
+                merged,
+                by_dep_name,
+            }
+        };
 
         Ok(Self {
-            dep_name,
             resolved_name: resolved_name.into(),
             version_req,
             registry,
             path,
-            normal,
-            build,
-            dev,
+            reqs,
         })
+    }
+}
+
+impl LinkReqs {
+    fn add_instance(&mut self, from_id: &PackageId, dep: &Dependency) -> Result<(), Box<Error>> {
+        match dep.kind {
+            DependencyKind::Normal => self.normal.add_instance(from_id, dep),
+            DependencyKind::Build => self.build.add_instance(from_id, dep),
+            DependencyKind::Development => self.dev.add_instance(from_id, dep),
+            _ => {
+                // unknown dependency kind -- can't do much with this!
+                Ok(())
+            }
+        }
     }
 }
 
