@@ -24,7 +24,7 @@ anyhow = "1.0.104"
 atomicwrites = "0.4.4"
 camino = "1.2.6"
 camino-tempfile = "1.4.1"
-cargo = { version = "0.99.0", features = ["vendored-libgit2"] }
+cargo = { version = "0.102.0", features = ["vendored-libgit2"] }
 cargo_metadata = "0.23.1"
 cfg-expr = "0.20.10"
 cfg-if = "1.0.5"
