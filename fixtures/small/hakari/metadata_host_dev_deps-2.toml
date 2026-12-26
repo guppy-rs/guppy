@@ -7,7 +7,24 @@
 # output-single-feature = true
 # dep-format-version = '1'
 # workspace-hack-line-style = 'workspace-dotted'
-# platforms = ['aarch64v8r-unknown-none', 'riscv32gc-unknown-linux-gnu', 'i686-unknown-haiku']
+#
+# [[platforms]]
+# triple = 'aarch64v8r-unknown-none'
+# target-features = ['fma', 'sse2', 'xsavec']
+#
+# [[platforms]]
+# triple = 'riscv32gc-unknown-linux-gnu'
+# target-features = 'all'
+# flags = ['bar', 'flag_test']
+#
+# [[platforms]]
+# triple = 'i686-unknown-haiku'
+# target-features = 'unknown'
+# flags = ['abc', 'test_flag']
+#
+# [[platforms]]
+# triple = 'i686-unknown-haiku'
+# target-features = 'all'
 # [[traversal-excludes.ids]]
 # name = 'app'
 # version = '0.1.0'

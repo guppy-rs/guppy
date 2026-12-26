@@ -7,7 +7,20 @@
 # output-single-feature = true
 # dep-format-version = '3'
 # workspace-hack-line-style = 'workspace-dotted'
-# platforms = ['riscv32e-unknown-none-elf']
+#
+# [[platforms]]
+# triple = 'riscv32e-unknown-none-elf'
+# target-features = 'unknown'
+# flags = ['cargo_web']
+#
+# [[platforms]]
+# triple = 'riscv32e-unknown-none-elf'
+# target-features = 'all'
+#
+# [[platforms]]
+# triple = 'riscv32e-unknown-none-elf'
+# target-features = 'unknown'
+# flags = ['tracing_unstable']
 # [[traversal-excludes.ids]]
 # name = 'same-file'
 # version = '1.0.5'

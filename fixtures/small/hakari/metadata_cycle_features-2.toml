@@ -7,7 +7,19 @@
 # output-single-feature = true
 # dep-format-version = '2'
 # workspace-hack-line-style = 'full'
-# platforms = ['riscv64a23-unknown-linux-gnu']
+#
+# [[platforms]]
+# triple = 'riscv64a23-unknown-linux-gnu'
+# target-features = 'all'
+# flags = ['bar', 'foo']
+#
+# [[platforms]]
+# triple = 'riscv64a23-unknown-linux-gnu'
+# target-features = 'all'
+#
+# [[platforms]]
+# triple = 'riscv64a23-unknown-linux-gnu'
+# target-features = 'unknown'
 # [[traversal-excludes.ids]]
 # name = 'testcycles-base'
 # version = '0.1.0'

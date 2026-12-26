@@ -7,7 +7,21 @@
 # output-single-feature = true
 # dep-format-version = '2'
 # workspace-hack-line-style = 'full'
-# platforms = ['wasm32v1-none', 'msp430-none-elf', 'aarch64-unknown-nuttx']
+#
+# [[platforms]]
+# triple = 'wasm32v1-none'
+# target-features = []
+# flags = ['bar', 'foo']
+#
+# [[platforms]]
+# triple = 'msp430-none-elf'
+# target-features = ['sse4.2', 'xsave']
+# flags = ['flag_test', 'foo']
+#
+# [[platforms]]
+# triple = 'aarch64-unknown-nuttx'
+# target-features = 'unknown'
+# flags = ['bar']
 # [[traversal-excludes.ids]]
 # name = 'ctor'
 # version = '0.1.10'

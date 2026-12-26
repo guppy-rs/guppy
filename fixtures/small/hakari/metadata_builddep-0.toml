@@ -7,7 +7,19 @@
 # output-single-feature = false
 # dep-format-version = '3'
 # workspace-hack-line-style = 'workspace-dotted'
-# platforms = ['msp430-none-elf', 'aarch64-unknown-redox']
+#
+# [[platforms]]
+# triple = 'msp430-none-elf'
+# target-features = 'unknown'
+#
+# [[platforms]]
+# triple = 'aarch64-unknown-redox'
+# target-features = 'all'
+#
+# [[platforms]]
+# triple = 'aarch64-unknown-redox'
+# target-features = 'all'
+# flags = ['tokio_unstable']
 # [[traversal-excludes.ids]]
 # name = 'builddep'
 # version = '0.1.0'

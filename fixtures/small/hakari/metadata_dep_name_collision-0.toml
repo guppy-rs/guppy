@@ -7,7 +7,25 @@
 # output-single-feature = true
 # dep-format-version = '4'
 # workspace-hack-line-style = 'workspace-dotted'
-# platforms = ['aarch64-unknown-hermit', 'armv6-unknown-netbsd-eabihf']
+#
+# [[platforms]]
+# triple = 'aarch64-unknown-hermit'
+# target-features = 'all'
+#
+# [[platforms]]
+# triple = 'armv6-unknown-netbsd-eabihf'
+# target-features = ['sse3', 'xsave', 'xsaveopt', 'xsaves']
+# flags = ['cargo_web', 'test_flag']
+#
+# [[platforms]]
+# triple = 'armv6-unknown-netbsd-eabihf'
+# target-features = 'all'
+# flags = ['tokio_unstable']
+#
+# [[platforms]]
+# triple = 'aarch64-unknown-hermit'
+# target-features = ['sse4.1', 'xsaveopt']
+# flags = ['tokio_unstable']
 # [[traversal-excludes.ids]]
 # name = 'either'
 # version = '1.18.0'

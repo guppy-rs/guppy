@@ -7,7 +7,27 @@
 # output-single-feature = false
 # dep-format-version = '4'
 # workspace-hack-line-style = 'full'
-# platforms = ['riscv64gc-unknown-netbsd', 'aarch64-unknown-netbsd', 'riscv32imafc-unknown-none-elf']
+#
+# [[platforms]]
+# triple = 'riscv64gc-unknown-netbsd'
+# target-features = 'all'
+# flags = ['abc']
+#
+# [[platforms]]
+# triple = 'aarch64-unknown-netbsd'
+# target-features = ['avx2', 'sse2', 'xsave']
+#
+# [[platforms]]
+# triple = 'riscv32imafc-unknown-none-elf'
+# target-features = 'all'
+#
+# [[platforms]]
+# triple = 'riscv64gc-unknown-netbsd'
+# target-features = 'all'
+#
+# [[platforms]]
+# triple = 'riscv64gc-unknown-netbsd'
+# target-features = 'all'
 # [[traversal-excludes.ids]]
 # name = 'dtoa'
 # version = '0.4.4'

@@ -7,7 +7,25 @@
 # output-single-feature = true
 # dep-format-version = '4'
 # workspace-hack-line-style = 'workspace-dotted'
-# platforms = ['x86_64-unknown-linux-gnuasan', 'arm-unknown-linux-gnueabihf']
+#
+# [[platforms]]
+# triple = 'x86_64-unknown-linux-gnuasan'
+# target-features = 'all'
+# flags = ['foo']
+#
+# [[platforms]]
+# triple = 'arm-unknown-linux-gnueabihf'
+# target-features = 'all'
+# flags = ['test_flag']
+#
+# [[platforms]]
+# triple = 'x86_64-unknown-linux-gnuasan'
+# target-features = ['avx', 'bmi1', 'fma', 'sse4.1', 'xsave']
+#
+# [[platforms]]
+# triple = 'x86_64-unknown-linux-gnuasan'
+# target-features = 'unknown'
+# flags = ['getrandom_backend="custom"', 'tokio_unstable']
 #
 # [traversal-excludes]
 # [[final-excludes.ids]]

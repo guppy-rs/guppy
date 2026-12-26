@@ -7,7 +7,27 @@
 # output-single-feature = false
 # dep-format-version = '4'
 # workspace-hack-line-style = 'full'
-# platforms = ['x86_64-unknown-openbsd', 'x86_64-unknown-uefi', 'riscv32imac-unknown-xous-elf']
+#
+# [[platforms]]
+# triple = 'x86_64-unknown-openbsd'
+# target-features = 'all'
+#
+# [[platforms]]
+# triple = 'x86_64-unknown-uefi'
+# target-features = 'all'
+#
+# [[platforms]]
+# triple = 'riscv32imac-unknown-xous-elf'
+# target-features = 'all'
+#
+# [[platforms]]
+# triple = 'x86_64-unknown-openbsd'
+# target-features = 'all'
+#
+# [[platforms]]
+# triple = 'x86_64-unknown-openbsd'
+# target-features = 'all'
+# flags = ['getrandom_backend="custom"']
 # [[traversal-excludes.ids]]
 # name = 'arrayvec'
 # version = '0.7.2'

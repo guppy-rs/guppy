@@ -4893,23 +4893,60 @@ mod proptests {
     /// Tests that the output passes verification for random workspaces.
     #[test]
     fn random_workspace_output_verifies() {
-        const ANY_TARGET: &[Option<&str>] = &[None, Some("cfg(unix)"), Some("cfg(windows)")];
-        let strategy = (
-            random_dependencies(&["b", "c"], ANY_TARGET),
-            random_dependencies(&["c"], ANY_TARGET),
-            (any::<[bool; 3]>(), any::<UnifyTargetHost>()),
-            vec(random_dependencies(&["a", "b", "c"], &[None]), 2..4),
-            // Every member has these dependencies as well. They make it more likely
-            // that a package is built in several ways in general, but only in one
-            // way on Linux. In that case, the top-level section has the package but
-            // the Linux section doesn't.
-            random_dependencies(&["a", "b", "c"], &[Some("cfg(unix)")]),
-            any::<CargoResolverVersion>(),
-            option::of(select(vec!["a", "b", "c"])),
-        );
+        const ANY_TARGET: &[Option<&str>] = &[
+            None,
+            Some("cfg(unix)"),
+            Some("cfg(windows)"),
+            Some("cfg(my_flag)"),
+            Some("cfg(not(my_flag))"),
+        ];
+        // `cfg(unix)` isn't here because every member also gets `unix_deps`,
+        // which use it. If it were here, a manifest could define a table such
+        // as `[target.'cfg(unix)'.dependencies.a]` twice, which TOML doesn't
+        // allow.
+        const MEMBER_TARGET: &[Option<&str>] =
+            &[None, Some("cfg(my_flag)"), Some("cfg(not(my_flag))")];
+        let strategy = any::<CargoResolverVersion>().prop_flat_map(|resolver| {
+            // With version 1 of the resolver, `member_deps` has no
+            // platform-specific dependencies, because they can run into a known
+            // bug in hakari.
+            //
+            // For example, say that a member depends on `a` with `p` only if
+            // `my_flag` is on. Without `my_flag`, that member only builds `a`
+            // because the workspace-hack lists it. Version 1 still turns on `p`
+            // in that build, but hakari misses it.
+            //
+            // `unix_deps` can still use `cfg(unix)`. Every member has the same
+            // `unix_deps`, so whatever features version 1 turns on because of
+            // them, it turns on for every member that builds the package. So
+            // even if hakari misses one of those features, it can't make one
+            // member differ from another.
+            let member_targets = if resolver_ignores_platforms(resolver) {
+                &[None]
+            } else {
+                MEMBER_TARGET
+            };
+            (
+                random_dependencies(&["b", "c"], ANY_TARGET),
+                random_dependencies(&["c"], ANY_TARGET),
+                (any::<[bool; 3]>(), any::<UnifyTargetHost>()),
+                vec(random_dependencies(&["a", "b", "c"], member_targets), 2..4),
+                // Every member has these dependencies as well. They make it more likely
+                // that a package is built in several ways in general, but only in one
+                // way on Linux. In that case, the top-level section has the package but
+                // the Linux section doesn't.
+                random_dependencies(&["a", "b", "c"], &[Some("cfg(unix)")]),
+                Just(resolver),
+                option::of(select(vec!["a", "b", "c"])),
+                vec(select(vec![None, Some("my_flag")]), 1..4),
+            )
+        });
         // Each case runs `cargo metadata` twice, which is slow.
         proptest!(ProptestConfig::with_cases(128), |(
-            (a_deps, b_deps, (proc_macros, unify), member_deps, unix_deps, resolver, final_exclude) in strategy
+            (
+                a_deps, b_deps, (proc_macros, unify), member_deps, unix_deps,
+                resolver, final_exclude, flags,
+            ) in strategy
         )| {
             let third_party: Vec<_> = ["a", "b", "c"]
                 .into_iter()
@@ -4940,8 +4977,7 @@ mod proptests {
                     .collect::<Vec<_>>(),
             );
             let graph = workspace.graph();
-            let flags = &[None];
-            let mut builder = shared_triple_builder(&graph, flags);
+            let mut builder = shared_triple_builder(&graph, &flags);
             builder.set_resolver(resolver).set_unify_target_host(unify);
             builder
                 .add_final_excludes(
@@ -4951,7 +4987,7 @@ mod proptests {
                         .map(|package| package.id()),
                 )
                 .expect("final exclude is in the graph");
-            workspace.assert_verifies(flags, &builder.compute());
+            workspace.assert_verifies(&flags, &builder.compute());
         });
     }
 }

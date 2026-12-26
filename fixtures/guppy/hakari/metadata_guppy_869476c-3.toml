@@ -7,7 +7,24 @@
 # output-single-feature = false
 # dep-format-version = '1'
 # workspace-hack-line-style = 'full'
-# platforms = ['mips-unknown-linux-musl', 'i686-uwp-windows-gnu']
+#
+# [[platforms]]
+# triple = 'mips-unknown-linux-musl'
+# target-features = 'unknown'
+# flags = ['flag_test', 'test_flag']
+#
+# [[platforms]]
+# triple = 'i686-uwp-windows-gnu'
+# target-features = 'all'
+#
+# [[platforms]]
+# triple = 'mips-unknown-linux-musl'
+# target-features = ['rdrand', 'xsaveopt']
+# flags = ['getrandom_backend="custom"']
+#
+# [[platforms]]
+# triple = 'mips-unknown-linux-musl'
+# target-features = 'all'
 # [[traversal-excludes.ids]]
 # name = 'cc'
 # version = '1.0.61'

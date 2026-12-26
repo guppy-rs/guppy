@@ -7,7 +7,16 @@
 # output-single-feature = true
 # dep-format-version = '3'
 # workspace-hack-line-style = 'workspace-dotted'
-# platforms = ['x86_64h-apple-darwin', 'riscv32imc-unknown-nuttx-elf']
+#
+# [[platforms]]
+# triple = 'x86_64h-apple-darwin'
+# target-features = 'all'
+# flags = ['bar']
+#
+# [[platforms]]
+# triple = 'riscv32imc-unknown-nuttx-elf'
+# target-features = 'all'
+# flags = ['bar', 'flag_test']
 # [[traversal-excludes.ids]]
 # name = 'bytes'
 # version = '0.5.4'

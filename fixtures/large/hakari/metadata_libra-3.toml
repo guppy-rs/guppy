@@ -7,7 +7,21 @@
 # output-single-feature = false
 # dep-format-version = '1'
 # workspace-hack-line-style = 'workspace-dotted'
-# platforms = ['riscv32imc-unknown-nuttx-elf', 'i686-pc-windows-gnullvm']
+#
+# [[platforms]]
+# triple = 'riscv32imc-unknown-nuttx-elf'
+# target-features = 'unknown'
+# flags = ['foo']
+#
+# [[platforms]]
+# triple = 'i686-pc-windows-gnullvm'
+# target-features = ['fma', 'sse2', 'sse3', 'ssse3', 'xsave']
+# flags = ['bar', 'test_flag']
+#
+# [[platforms]]
+# triple = 'i686-pc-windows-gnullvm'
+# target-features = 'all'
+# flags = ['getrandom_backend="custom"']
 #
 # [traversal-excludes]
 # [[final-excludes.ids]]

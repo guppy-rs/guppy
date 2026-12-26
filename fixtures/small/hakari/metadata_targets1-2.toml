@@ -7,7 +7,19 @@
 # output-single-feature = true
 # dep-format-version = '1'
 # workspace-hack-line-style = 'full'
-# platforms = ['i686-unknown-netbsd', 'x86_64-unknown-haiku']
+#
+# [[platforms]]
+# triple = 'i686-unknown-netbsd'
+# target-features = ['bmi1', 'rdrand', 'sse3', 'sse4.2', 'ssse3']
+# flags = ['bar', 'foo']
+#
+# [[platforms]]
+# triple = 'x86_64-unknown-haiku'
+# target-features = 'unknown'
+#
+# [[platforms]]
+# triple = 'i686-unknown-netbsd'
+# target-features = 'unknown'
 # [[traversal-excludes.ids]]
 # name = 'bytes'
 # version = '0.5.3'

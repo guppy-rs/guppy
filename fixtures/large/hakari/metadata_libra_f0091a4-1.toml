@@ -7,7 +7,15 @@
 # output-single-feature = true
 # dep-format-version = '2'
 # workspace-hack-line-style = 'workspace-dotted'
-# platforms = ['mipsisa64r6el-unknown-linux-gnuabi64']
+#
+# [[platforms]]
+# triple = 'mipsisa64r6el-unknown-linux-gnuabi64'
+# target-features = 'unknown'
+#
+# [[platforms]]
+# triple = 'mipsisa64r6el-unknown-linux-gnuabi64'
+# target-features = 'all'
+# flags = ['getrandom_backend="custom"']
 #
 # [traversal-excludes]
 # [[final-excludes.ids]]

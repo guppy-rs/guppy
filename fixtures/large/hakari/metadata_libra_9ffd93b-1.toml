@@ -7,7 +7,11 @@
 # output-single-feature = false
 # dep-format-version = '1'
 # workspace-hack-line-style = 'full'
-# platforms = ['aarch64-unknown-illumos']
+#
+# [[platforms]]
+# triple = 'aarch64-unknown-illumos'
+# target-features = 'unknown'
+# flags = ['abc', 'cargo_web']
 # [[traversal-excludes.ids]]
 # name = 'ir-testsuite'
 # version = '0.1.0'

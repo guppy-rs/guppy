@@ -7,7 +7,26 @@
 # output-single-feature = true
 # dep-format-version = '1'
 # workspace-hack-line-style = 'version-only'
-# platforms = ['x86_64-unknown-linux-musl', 'aarch64-oe-linux-gnu', 'aarch64-unknown-helenos']
+#
+# [[platforms]]
+# triple = 'x86_64-unknown-linux-musl'
+# target-features = ['sse3', 'ssse3']
+# flags = ['bar', 'foo']
+#
+# [[platforms]]
+# triple = 'aarch64-oe-linux-gnu'
+# target-features = 'all'
+# flags = ['flag_test']
+#
+# [[platforms]]
+# triple = 'aarch64-unknown-helenos'
+# target-features = 'all'
+# flags = ['cargo_web']
+#
+# [[platforms]]
+# triple = 'x86_64-unknown-linux-musl'
+# target-features = 'all'
+# flags = ['getrandom_backend="custom"', 'tokio_unstable']
 # [[traversal-excludes.ids]]
 # name = 'serde_yaml'
 # version = '0.8.9'

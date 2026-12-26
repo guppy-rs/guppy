@@ -7,7 +7,20 @@
 # output-single-feature = true
 # dep-format-version = '3'
 # workspace-hack-line-style = 'full'
-# platforms = ['armv7-unknown-trusty', 'aarch64-unknown-nuttx', 'm68k-unknown-linux-gnu']
+#
+# [[platforms]]
+# triple = 'armv7-unknown-trusty'
+# target-features = 'unknown'
+#
+# [[platforms]]
+# triple = 'aarch64-unknown-nuttx'
+# target-features = 'unknown'
+# flags = ['cargo_web']
+#
+# [[platforms]]
+# triple = 'm68k-unknown-linux-gnu'
+# target-features = 'all'
+# flags = ['cargo_web', 'flag_test']
 # [[traversal-excludes.ids]]
 # name = 'mach'
 # version = '0.2.3'

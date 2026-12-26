@@ -7,7 +7,20 @@
 # output-single-feature = false
 # dep-format-version = '1'
 # workspace-hack-line-style = 'full'
-# platforms = ['armv7r-none-eabi']
+#
+# [[platforms]]
+# triple = 'armv7r-none-eabi'
+# target-features = ['avx2', 'fma', 'sha', 'sse', 'xsavec', 'xsaveopt']
+# flags = ['abc', 'foo']
+#
+# [[platforms]]
+# triple = 'armv7r-none-eabi'
+# target-features = 'all'
+# flags = ['tokio_unstable', 'tracing_unstable']
+#
+# [[platforms]]
+# triple = 'armv7r-none-eabi'
+# target-features = 'unknown'
 # [[traversal-excludes.ids]]
 # name = 'app'
 # version = '0.1.0'

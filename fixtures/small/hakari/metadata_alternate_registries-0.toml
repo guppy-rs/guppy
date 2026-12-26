@@ -7,7 +7,11 @@
 # output-single-feature = true
 # dep-format-version = '2'
 # workspace-hack-line-style = 'version-only'
-# platforms = ['aarch64-apple-ios']
+#
+# [[platforms]]
+# triple = 'aarch64-apple-ios'
+# target-features = 'unknown'
+# flags = ['flag_test']
 # [[traversal-excludes.ids]]
 # name = 'quote'
 # version = '1.0.10'

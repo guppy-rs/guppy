@@ -7,7 +7,16 @@
 # output-single-feature = false
 # dep-format-version = '4'
 # workspace-hack-line-style = 'workspace-dotted'
-# platforms = ['powerpc-unknown-helenos']
+#
+# [[platforms]]
+# triple = 'powerpc-unknown-helenos'
+# target-features = 'all'
+# flags = ['cargo_web', 'foo']
+#
+# [[platforms]]
+# triple = 'powerpc-unknown-helenos'
+# target-features = 'all'
+# flags = ['getrandom_backend="custom"', 'tokio_unstable']
 # [[traversal-excludes.ids]]
 # name = 'dev-user'
 # version = '0.1.0'

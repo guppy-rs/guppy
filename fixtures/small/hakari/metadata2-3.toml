@@ -7,7 +7,15 @@
 # output-single-feature = false
 # dep-format-version = '4'
 # workspace-hack-line-style = 'version-only'
-# platforms = ['i586-unknown-linux-musl', 'thumbv5te-none-eabi']
+#
+# [[platforms]]
+# triple = 'i586-unknown-linux-musl'
+# target-features = 'unknown'
+#
+# [[platforms]]
+# triple = 'thumbv5te-none-eabi'
+# target-features = 'unknown'
+# flags = ['test_flag']
 # [[traversal-excludes.ids]]
 # name = 'aho-corasick'
 # version = '0.7.6'

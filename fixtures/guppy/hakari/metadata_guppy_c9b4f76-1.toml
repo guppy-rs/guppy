@@ -7,7 +7,20 @@
 # output-single-feature = true
 # dep-format-version = '1'
 # workspace-hack-line-style = 'full'
-# platforms = ['mipsisa32r6-unknown-linux-gnu']
+#
+# [[platforms]]
+# triple = 'mipsisa32r6-unknown-linux-gnu'
+# target-features = ['avx', 'bmi2', 'rdrand', 'sse2']
+# flags = ['abc']
+#
+# [[platforms]]
+# triple = 'mipsisa32r6-unknown-linux-gnu'
+# target-features = []
+# flags = ['getrandom_backend="custom"', 'tokio_unstable']
+#
+# [[platforms]]
+# triple = 'mipsisa32r6-unknown-linux-gnu'
+# target-features = 'unknown'
 # [[traversal-excludes.ids]]
 # name = 'crossbeam-epoch'
 # version = '0.8.2'
