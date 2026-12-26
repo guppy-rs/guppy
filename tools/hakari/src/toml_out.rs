@@ -16,7 +16,6 @@ use camino::{Utf8Component, Utf8Path, Utf8PathBuf, Utf8Prefix};
 use cfg_if::cfg_if;
 use guppy::{
     PackageId,
-    errors::TargetSpecError,
     graph::{ExternalSource, GitReq, PackageMetadata, PackageSource, cargo::BuildPlatform},
 };
 use iddqd::{IdOrdItem, IdOrdMap, id_upcast};
@@ -128,9 +127,6 @@ impl Default for HakariOutputOptions {
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum TomlOutError {
-    /// An error occurred while serializing platform information.
-    Platform(TargetSpecError),
-
     /// An error occurred while serializing TOML.
     ///
     /// This option is only present if the `cli-support` feature is enabled.
@@ -285,12 +281,6 @@ pub(crate) fn toml_name_map<'g>(
     toml_name_map
 }
 
-impl From<TargetSpecError> for TomlOutError {
-    fn from(err: TargetSpecError) -> Self {
-        TomlOutError::Platform(err)
-    }
-}
-
 impl From<fmt::Error> for TomlOutError {
     fn from(err: fmt::Error) -> Self {
         TomlOutError::FmtWrite(err)
@@ -300,7 +290,6 @@ impl From<fmt::Error> for TomlOutError {
 impl fmt::Display for TomlOutError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            TomlOutError::Platform(_) => write!(f, "while serializing platform information"),
             #[cfg(feature = "cli-support")]
             TomlOutError::Toml { context, .. } => write!(f, "while serializing TOML: {context}"),
             TomlOutError::FmtWrite(_) => write!(f, "while writing to fmt::Write"),
@@ -331,7 +320,6 @@ impl fmt::Display for TomlOutError {
 impl error::Error for TomlOutError {
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match self {
-            TomlOutError::Platform(err) => Some(err),
             #[cfg(feature = "cli-support")]
             TomlOutError::Toml { err, .. } => Some(err),
             TomlOutError::FmtWrite(err) => Some(err),
@@ -352,7 +340,7 @@ pub(crate) fn write_toml(
     cfg_if! {
         if #[cfg(feature = "cli-support")] {
             if options.builder_summary {
-                let summary = HakariBuilderSummary::new(builder)?;
+                let summary = HakariBuilderSummary::new(builder);
                 summary.write_comment(&mut out)?;
                 writeln!(out)?;
             }

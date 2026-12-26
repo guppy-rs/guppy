@@ -366,8 +366,7 @@ impl CommandWithBuilder {
                         return Ok(102);
                     }
                     Err(
-                        err @ TomlOutError::Platform(_)
-                        | err @ TomlOutError::Toml { .. }
+                        err @ TomlOutError::Toml { .. }
                         | err @ TomlOutError::FmtWrite(_)
                         | err @ TomlOutError::UnrecognizedExternal { .. }
                         | err @ TomlOutError::PathWithoutHakari { .. }

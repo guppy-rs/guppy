@@ -5,6 +5,9 @@
 
 ### Changed
 
+- `HakariBuilder::to_summary` and `HakariBuilderSummary::new` now return a
+  `HakariBuilderSummary` rather than a `Result`, since they can't fail. For the
+  same reason, `TomlOutError::Platform` has been removed.
 - `cli_ops::ApplyError` now reports what went wrong through
   a new `ApplyErrorKind` enum.
 - The platform indexes in `internals::OutputKey` and `internals::ComputedMap`
