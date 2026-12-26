@@ -1,7 +1,15 @@
+<!-- cargo-sync-rdme title [[ -->
 # guppy-summaries
+<!-- cargo-sync-rdme ]] -->
+<!-- cargo-sync-rdme badge [[ -->
+![License: MIT OR Apache-2.0](https://img.shields.io/crates/l/guppy-summaries.svg?)
+[![crates.io](https://img.shields.io/crates/v/guppy-summaries.svg?logo=rust)](https://crates.io/crates/guppy-summaries)
+[![docs.rs](https://img.shields.io/docsrs/guppy-summaries.svg?logo=docs.rs)](https://docs.rs/guppy-summaries)
+[![Rust: ^1.91.0](https://img.shields.io/badge/rust-%5E1.91.0-93450a.svg?logo=rust)](https://doc.rust-lang.org/cargo/reference/manifest.html#the-rust-version-field)
+<!-- cargo-sync-rdme ]] -->
+[![Documentation (main)](https://img.shields.io/badge/docs-main-brightgreen)](https://guppy-rs.github.io/guppy/rustdoc/guppy_summaries/)
 
-[![guppy-summaries on crates.io](https://img.shields.io/crates/v/guppy-summaries)](https://crates.io/crates/guppy-summaries) [![Documentation (latest release)](https://docs.rs/guppy-summaries/badge.svg)](https://docs.rs/guppy-summaries/) [![Documentation (main)](https://img.shields.io/badge/docs-main-brightgreen)](https://guppy-rs.github.io/guppy/rustdoc/guppy_summaries/) [![License](https://img.shields.io/badge/license-Apache-green.svg)](../LICENSE-APACHE) [![License](https://img.shields.io/badge/license-MIT-green.svg)](../LICENSE-MIT)
-
+<!-- cargo-sync-rdme rustdoc [[ -->
 Facilities to serialize, deserialize and compare build summaries.
 
 A *build summary* is a record of what packages and features are built on the target and host
@@ -12,7 +20,7 @@ and allow for tracking results of builds over time.
 
 ## Examples
 
-```rust
+````rust
 use guppy_summaries::{Summary, SummaryId, SummarySource, PackageStatus};
 use pretty_assertions::assert_eq;
 use semver::Version;
@@ -105,7 +113,8 @@ host packages:
 "#,
     diff_str,
 );
-```
+````
+<!-- cargo-sync-rdme ]] -->
 
 ## Contributing
 
@@ -115,10 +124,3 @@ See the [CONTRIBUTING](../CONTRIBUTING.md) file for how to help out.
 
 This project is available under the terms of either the [Apache 2.0 license](../LICENSE-APACHE) or the [MIT
 license](../LICENSE-MIT).
-
-<!--
-README.md is generated from README.tpl by cargo readme. To regenerate:
-
-cargo install cargo-readme
-cargo readme > README.md
--->

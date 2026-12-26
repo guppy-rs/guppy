@@ -1,7 +1,15 @@
+<!-- cargo-sync-rdme title [[ -->
 # determinator
+<!-- cargo-sync-rdme ]] -->
+<!-- cargo-sync-rdme badge [[ -->
+![License: MIT OR Apache-2.0](https://img.shields.io/crates/l/determinator.svg?)
+[![crates.io](https://img.shields.io/crates/v/determinator.svg?logo=rust)](https://crates.io/crates/determinator)
+[![docs.rs](https://img.shields.io/docsrs/determinator.svg?logo=docs.rs)](https://docs.rs/determinator)
+[![Rust: ^1.91.0](https://img.shields.io/badge/rust-%5E1.91.0-93450a.svg?logo=rust)](https://doc.rust-lang.org/cargo/reference/manifest.html#the-rust-version-field)
+<!-- cargo-sync-rdme ]] -->
+[![Documentation (main)](https://img.shields.io/badge/docs-main-brightgreen)](https://guppy-rs.github.io/guppy/rustdoc/determinator/)
 
-[![determinator on crates.io](https://img.shields.io/crates/v/determinator)](https://crates.io/crates/determinator) [![Documentation (latest release)](https://docs.rs/determinator/badge.svg)](https://docs.rs/determinator/) [![Documentation (main)](https://img.shields.io/badge/docs-main-brightgreen)](https://guppy-rs.github.io/guppy/rustdoc/determinator/) [![License](https://img.shields.io/badge/license-Apache-green.svg)](../../LICENSE-APACHE) [![License](https://img.shields.io/badge/license-MIT-green.svg)](../../LICENSE-MIT)
-
+<!-- cargo-sync-rdme rustdoc [[ -->
 Figure out what packages in a Rust workspace changed between two commits.
 
 A typical continuous integration system runs every build and every test on every pull request or
@@ -14,7 +22,7 @@ The determinator is desiged to be used in the
 
 ## Examples
 
-```rust
+````rust
 use determinator::{Determinator, rules::DeterminatorRules};
 use guppy::{CargoMetadata, graph::DependencyDirection};
 use std::path::Path;
@@ -40,7 +48,7 @@ let determinator_set = determinator.compute();
 for package in determinator_set.affected_set.packages(DependencyDirection::Forward) {
     println!("affected: {}", package.name());
 }
-```
+````
 
 ## Platform support
 
@@ -51,6 +59,7 @@ for package in determinator_set.affected_set.packages(DependencyDirection::Forwa
 ## How it works
 
 A Rust package can behave differently if one or more of the following change:
+
 * The source code or `Cargo.toml` of the package.
 * A dependency.
 * The build or test environment.
@@ -62,6 +71,7 @@ The determinator gathers data from several sources, and processes it through
 
 The determinator takes as input a list of file changes between two revisions. For each
 file provided:
+
 * The determinator looks for the package nearest to the file and marks it as changed.
 * If the file is outside a package, the determinator assumes that everything needs to be
   rebuilt.
@@ -69,7 +79,7 @@ file provided:
 The list of file changes can be obtained from a source control system such as Git. This crate
 provides a helper which simplifies the process of enumerating file lists while handling some
 gnarly edge cases. For more information, see the documentation for
-`Utf8Paths0`.
+[`Utf8Paths0`].
 
 These simple rules may need to be customized for particular scenarios (e.g. to ignore certain
 files, or mark a package changed if a file outside of it changes). For those situations, the
@@ -87,6 +97,7 @@ A dependency is assumed to have changed if one or more of the following change:
 The determinator runs Cargo build simulations on every package in the workspace. For each
 package, the determinator figures out whether any of its dependencies (including feature sets)
 have changed. These simulations are done with:
+
 * dev-dependencies enabled (by default; this can be customized)
 * both the host and target platforms set to the current platform (by default; this can be
   customized)
@@ -126,21 +137,22 @@ For example:
 ## Customizing behavior
 
 The standard rules followed by the determinator may need to be tweaked in some situations:
+
 * Some files should be ignored.
 * If some files or packages change, a full test run may be necessary.
-* *Virtual dependencies* that Cargo isn't aware of may need to be inserted.
+* *Virtual dependencies* that Cargo isn’t aware of may need to be inserted.
 
 For these situations, the determinator allows for custom *rules* to be specified. The
 determinator also ships with
-[a default set of rules](crate::rules::DeterminatorRules::DEFAULT_RULES_TOML) for common files
+[a default set of rules][crate::rules::DeterminatorRules::DEFAULT_RULES_TOML] for common files
 like `.gitignore` and `rust-toolchain`.
 
-For more about custom rules, see the documentation for the [`rules` module](crate::rules).
+For more about custom rules, see the documentation for the [`rules` module][crate::rules].
 
 ## Limitations
 
 While the determinator can bring significant benefits to CI and local workflows, its model is
-quite different from Cargo's. **Please understand these limitations before using the
+quite different from Cargo’s. **Please understand these limitations before using the
 determinator for your project.**
 
 For best results, consider doing occasional full runs in addition to determinator-based runs.
@@ -154,9 +166,9 @@ The standard Cargo method for declaring a dependency on a file or environment va
 output `rerun-if-changed` or `rerun-if-env-changed` instructions in build scripts. These
 instructions must be duplicated through custom rules.
 
-**The determinator doesn't track the [`include` and `exclude` fields in
+**The determinator doesn’t track the [`include` and `exclude` fields in
 `Cargo.toml`](https://doc.rust-lang.org/cargo/reference/manifest.html#the-exclude-and-include-fields).**
-This is because the determinator's view of what's changed doesn't always align with these
+This is because the determinator’s view of what’s changed doesn’t always align with these
 fields. For example, packages typically include `README` files, but the determinator has a
 default rule to ignore them.
 
@@ -169,6 +181,7 @@ to be ignored.
 **The determinator may not be able to figure out changes to path dependencies outside the
 workspace.** The determinator relies on metadata to figure out whether a non-workspace
 dependency has changed. The metadata includes:
+
 * the version number
 * the source, such as `crates.io` or a revision in a Git repository
 
@@ -177,10 +190,10 @@ change to their source code necessarily requires a version change.
 
 This approach also works for [Git
 dependencies](https://doc.rust-lang.org/cargo/reference/specifying-dependencies.html#specifying-dependencies-from-git-repositories).
-It even works for Git dependencies that aren't pinned to an exact revision in `Cargo.toml`,
+It even works for Git dependencies that aren’t pinned to an exact revision in `Cargo.toml`,
 because `Cargo.lock` records exact revisions. For example:
 
-```toml
+````toml
 # Specifying this in Cargo.toml...
 [dependencies]
 rand = { git = "https://github.com/rust-random/rand", branch = "master" }
@@ -190,7 +203,7 @@ rand = { git = "https://github.com/rust-random/rand", branch = "master" }
 name = "rand"
 version = "0.7.4"
 source = "git+https://github.com/rust-random/rand?branch=master#50c34064c80762ddae11447adc6240f42a6bd266"
-```
+````
 
 The hash at the end is the exact Git revision used, and a change to it is recognized by the
 determinator.
@@ -200,8 +213,8 @@ without a version bump. `cargo build` can recognize those changes because it com
 files on disk, but the determinator cannot do that.
 
 This is not expected to be a problem for most projects that use workspaces. If
-there's future demand, it would be possible to add support for changes to non-workspace path
-dependencies if they're in the same repository.
+there’s future demand, it would be possible to add support for changes to non-workspace path
+dependencies if they’re in the same repository.
 
 ## Alternatives and tradeoffs
 
@@ -212,36 +225,44 @@ caches based on certain parameters. When the determinator marks a package as cha
 invalidates any cached results for that package.
 
 There are several other ways to design caching systems:
+
 * The caching built into Cargo and other systems like GNU Make, which is based on file
   modification times.
-* [Mozilla's `sccache`](https://github.com/mozilla/sccache) and other "bottom-up" hash-based
+* [Mozilla’s `sccache`](https://github.com/mozilla/sccache) and other “bottom-up” hash-based
   caching build systems.
-* [Bazel](https://bazel.build/), [Buck](https://buck.build/) and other "top-down" hash-based
+* [Bazel](https://bazel.build/), [Buck](https://buck.build/) and other “top-down” hash-based
   caching build systems.
 
 These other systems end up making different tradeoffs:
+
 * Cargo can use build scripts to track file and environment changes over time. However, it
   relies on a previous build being done on the same machine. Also, as of Rust 1.48, there is no
   way to use Cargo caching for test results, only for builds.
 * `sccache` [requires paths to be exact across
   machines](https://github.com/mozilla/sccache#known-caveats), and is unable to cache [some
   kinds of Rust artifacts](https://github.com/mozilla/sccache/blob/master/docs/Rust.md). Also,
-  just like Cargo's caching, there is no way to use it for test results, only for builds.
+  just like Cargo’s caching, there is no way to use it for test results, only for builds.
 * Bazel and Buck have stringent requirements around the environment not affecting build results.
-  They're also not seamlessly integrated with Cargo.
+  They’re also not seamlessly integrated with Cargo.
 * The determinator works for both builds and tests, but cannot track file and environment
   changes over time and must rely on custom rules. This scheme may produce both false negatives
   and false positives.
 
 While the determinator is geared towards test runs, it also works for builds. If you wish to
 use the determinator for build runs, consider stacking it with another layer of caching:
-* Use the determinator as a first pass to filter out packages that haven't changed.
+
+* Use the determinator as a first pass to filter out packages that haven’t changed.
 * Then use a system like `sccache` to get hash-based caching for builds.
 
 ## Inspirations
 
 This determinator is inspired by, and shares its name with, the target determinator used in
-Facebook's main source repository.
+Facebook’s main source repository.
+
+[`Utf8Paths0`]: https://docs.rs/determinator/0.13.0/determinator/paths0/struct.Utf8Paths0.html "struct determinator::paths0::Utf8Paths0"
+[crate::rules::DeterminatorRules::DEFAULT_RULES_TOML]: https://docs.rs/determinator/0.13.0/determinator/rules/struct.DeterminatorRules.html#associatedconstant.DEFAULT_RULES_TOML "associated constant determinator::rules::DeterminatorRules::DEFAULT_RULES_TOML"
+[crate::rules]: https://docs.rs/determinator/0.13.0/determinator/rules/index.html "mod determinator::rules"
+<!-- cargo-sync-rdme ]] -->
 
 ## Contributing
 
@@ -251,10 +272,3 @@ See the [CONTRIBUTING](../../CONTRIBUTING.md) file for how to help out.
 
 This project is available under the terms of either the [Apache 2.0 license](../../LICENSE-APACHE) or the [MIT
 license](../../LICENSE-MIT).
-
-<!--
-README.md is generated from README.tpl by cargo readme. To regenerate:
-
-cargo install cargo-readme
-cargo readme > README.md
--->

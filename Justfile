@@ -37,15 +37,14 @@ ci-cargo-release crate:
     git checkout -
     git branch -D to-release
 
-# Generate README.md files from README.tpl and lib.rs files
+# Generate README.md files using `cargo-sync-rdme`.
 generate-readmes:
-    #!/usr/bin/env bash
-    set -eo pipefail
-
-    git ls-files | grep README.tpl$ | while read -r readme; do
-        echo "Generating README for $readme"
-        dir=$(dirname "$readme")
-        cargo readme --project-root "$dir" > "$dir/README.md.tmp"
-        gawk -f "scripts/fix-readmes.awk" "$dir/README.md.tmp" > "$dir/README.md"
-        rm "$dir/README.md.tmp"
-    done
+    cargo +stable sync-rdme --toolchain nightly-2026-09-30 --all-features --allow-dirty \
+        -p cargo-guppy \
+        -p cargo-hakari \
+        -p determinator \
+        -p guppy \
+        -p guppy-summaries \
+        -p hakari \
+        -p target-spec \
+        -p target-spec-miette

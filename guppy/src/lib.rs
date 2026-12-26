@@ -89,6 +89,9 @@
 //! For more examples, see
 //! [the `examples` directory](https://github.com/guppy-rs/guppy/tree/main/guppy/examples).
 
+// Setting html_root_url lets hakari's README link to guppy's docs.
+// cargo-release updates the version.
+#![doc(html_root_url = "https://docs.rs/guppy/0.19.1")]
 #![warn(missing_docs)]
 #![cfg_attr(doc_cfg, feature(doc_cfg))]
 

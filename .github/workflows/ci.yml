@@ -36,10 +36,15 @@ jobs:
         uses: taiki-e/install-action@f4e20bb9dc0edac09de2ea26faae2ba98ea960ec # cargo-hack
       - name: Lint (rustfmt)
         run: cargo xfmt --check
-      - name: Install cargo readme
+      - name: Install cargo-sync-rdme
         uses: taiki-e/install-action@86f7a0ffb25f40114606501a311ebcfaf882ea32 # v2
         with:
-          tool: cargo-readme
+          tool: cargo-sync-rdme
+      # Pin to a specific nightly for compatibility with cargo-sync-rdme. We
+      # don't use dtolnay/rust-toolchain here, because it would make this
+      # nightly the default for the steps below.
+      - name: Install nightly toolchain for cargo-sync-rdme
+        run: rustup toolchain install nightly-2026-09-30 --profile minimal
       - name: Generate readmes
         run: just generate-readmes
       - name: Check for differences
