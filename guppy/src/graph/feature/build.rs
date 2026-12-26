@@ -8,8 +8,8 @@ use crate::{
         NamedFeatureDep, NamedLinkReqs, PackageGraph, PackageIx, PackageLink, PackageMetadata,
         feature::{
             ConditionalLinkImpl, EnabledLink, FeatureEdge, FeatureGraphImpl, FeatureId,
-            FeatureLabel, FeatureMetadataImpl, FeatureNode, LinkDeclarations, PackageEdgeIxs,
-            SlashForm, WeakDependencies, WeakSlashImpl,
+            FeatureLabel, FeatureNode, LinkDeclarations, PackageEdgeIxs, SlashForm,
+            WeakDependencies, WeakSlashImpl,
         },
     },
     platform::PlatformStatusImpl,
@@ -28,7 +28,6 @@ pub(super) struct FeatureGraphBuildState {
     graph: FeaturePetgraph,
     // Map from package ixs to the base (first) feature for each package.
     base_ixs: Vec<NodeIndex<FeatureIx>>,
-    map: AHashMap<FeatureNode, FeatureMetadataImpl>,
     weak: WeakDependencies,
     warnings: Vec<FeatureGraphWarning>,
 }
@@ -42,7 +41,6 @@ impl FeatureGraphBuildState {
             // Each package corresponds to exactly one base feature ix, and there's one last ix at
             // the end.
             base_ixs: Vec::with_capacity(package_count + 1),
-            map: AHashMap::with_capacity(package_count),
             weak: WeakDependencies::new(),
             warnings: vec![],
         }
@@ -55,10 +53,15 @@ impl FeatureGraphBuildState {
         let base_node = feature_nodes
             .next()
             .expect("all_feature_nodes starts with the base feature");
-        let base_ix = self.add_node(base_node);
+        let base_ix = self.graph.add_node(base_node);
         self.base_ixs.push(base_ix);
         for feature_node in feature_nodes {
-            let feature_ix = self.add_node(feature_node);
+            let feature_ix = self.graph.add_node(feature_node);
+            assert_eq!(
+                feature_ix,
+                feature_node.feature_ix(package.graph(), &self.base_ixs),
+                "computed feature index matches the graph",
+            );
             self.graph
                 .update_edge(feature_ix, base_ix, FeatureEdge::FeatureToBase);
         }
@@ -349,9 +352,8 @@ impl FeatureGraphBuildState {
             LinkDeclarations::Required,
             |req| req.required.build_if.clone(),
         ));
-        let optional_dependency_ix = metadata
+        let optional_dependency_idx = metadata
             .get_feature_idx(FeatureLabel::OptionalDependency(&link.named.dep_name))
-            .and_then(|idx| self.lookup_node(&FeatureNode::new(metadata.package_ix(), idx)))
             .unwrap_or_else(|| {
                 panic!(
                     "for package '{}', optional declarations of '{}' have a dep: feature node",
@@ -359,6 +361,9 @@ impl FeatureGraphBuildState {
                     link.named.dep_name,
                 )
             });
+        let optional_dependency_ix =
+            FeatureNode::new(metadata.package_ix(), optional_dependency_idx)
+                .feature_ix(metadata.graph(), &self.base_ixs);
         SlashForm::Weak(Box::new(WeakSlashImpl {
             required,
             optional,
@@ -499,28 +504,16 @@ impl FeatureGraphBuildState {
         }
     }
 
-    fn add_node(&mut self, feature_id: FeatureNode) -> NodeIndex<FeatureIx> {
-        let feature_ix = self.graph.add_node(feature_id);
-        self.map
-            .insert(feature_id, FeatureMetadataImpl { feature_ix });
-        feature_ix
-    }
-
     fn add_edges(
         &mut self,
         from_node: FeatureNode,
         to_nodes_edges: impl IntoIterator<Item = (FeatureNode, FeatureEdge)>,
         graph: &PackageGraph,
     ) {
-        // The from node should always be present because it is a known node.
-        let from_ix = self.lookup_node(&from_node).unwrap_or_else(|| {
-            panic!("while adding feature edges, missing 'from': {from_node:?}");
-        });
+        let from_ix = from_node.feature_ix(graph, &self.base_ixs);
 
         to_nodes_edges.into_iter().for_each(|(to_node, edge)| {
-            let to_ix = self
-                .lookup_node(&to_node)
-                .unwrap_or_else(|| panic!("while adding feature edges, missing 'to': {to_node:?}"));
+            let to_ix = to_node.feature_ix(graph, &self.base_ixs);
 
             if from_ix == to_ix {
                 // Only named-feature self-loops are user errors -- e.g.,
@@ -625,15 +618,10 @@ impl FeatureGraphBuildState {
         })
     }
 
-    fn lookup_node(&self, node: &FeatureNode) -> Option<NodeIndex<FeatureIx>> {
-        self.map.get(node).map(|metadata| metadata.feature_ix)
-    }
-
     pub(super) fn build(self) -> FeatureGraphImpl {
         FeatureGraphImpl {
             graph: self.graph,
             base_ixs: self.base_ixs,
-            map: self.map,
             warnings: self.warnings,
             sccs: OnceLock::new(),
             weak: self.weak,

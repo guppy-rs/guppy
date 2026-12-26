@@ -1148,6 +1148,19 @@ impl<'g> PackageMetadata<'g> {
         }
     }
 
+    /// Returns the position of a feature within `all_feature_nodes`.
+    ///
+    /// The feature graph uses this to compute node indexes.
+    pub(super) fn feature_idx_to_offset(&self, idx: FeatureIndexInPackage) -> usize {
+        match idx {
+            FeatureIndexInPackage::Base => 0,
+            FeatureIndexInPackage::Named(idx) => 1 + idx,
+            FeatureIndexInPackage::OptionalDependency(idx) => {
+                1 + self.inner.named_features.len() + idx
+            }
+        }
+    }
+
     pub(super) fn all_feature_nodes(&self) -> impl Iterator<Item = FeatureNode> + 'g + use<'g> {
         let package_ix = self.package_ix();
         iter::once(FeatureNode::new(
