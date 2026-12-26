@@ -19,7 +19,7 @@ members = [
 ]
 
 [workspace.dependencies]
-ahash = "0.8.12"
+ahash = "0.8.17"
 anyhow = "1.0.104"
 atomicwrites = "0.4.4"
 camino = "1.2.6"
