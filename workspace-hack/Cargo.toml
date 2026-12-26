@@ -39,8 +39,8 @@ petgraph = { version = "0.8.3", default-features = false, features = ["graphmap"
 regex = { version = "1.13.1", default-features = false, features = ["perf", "std"] }
 regex-automata = { version = "0.4.18", default-features = false, features = ["dfa", "hybrid", "meta", "nfa", "perf", "std", "unicode"] }
 regex-syntax = { version = "0.8.11" }
-serde = { version = "1.0.229", features = ["alloc", "derive"] }
-serde_core = { version = "1.0.229", features = ["alloc"] }
+serde = { version = "1.0.230", features = ["alloc", "derive"] }
+serde_core = { version = "1.0.230", features = ["alloc"] }
 serde_json = { version = "1.0.154", features = ["unbounded_depth"] }
 toml = { version = "1.1.8", features = ["preserve_order"] }
 toml_datetime = { version = "1.1.2", features = ["serde"] }
