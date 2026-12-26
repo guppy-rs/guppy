@@ -3,6 +3,8 @@
 <!-- next-header -->
 ## Unreleased - ReleaseDate
 
+## [3.9.0] - 2026-12-26
+
 This release evaluates `cfg()` expressions the way Cargo does in more cases, and adds proper support for custom `--cfg` flags through a new `Cfg` type. `Platform::add_flags` and related methods are now deprecated. If you turn off debug assertions through `RUSTFLAGS`, you'll also need to call the new `Platform::set_debug_assertions` method.
 
 ### Added
@@ -480,6 +482,7 @@ This was mistakenly published and was yanked.
 - Initial release.
 
 <!-- next-url -->
+[3.9.0]: https://github.com/guppy-rs/guppy/releases/tag/target-spec-3.9.0
 [3.8.0]: https://github.com/guppy-rs/guppy/releases/tag/target-spec-3.8.0
 [3.7.0]: https://github.com/guppy-rs/guppy/releases/tag/target-spec-3.7.0
 [3.6.0]: https://github.com/guppy-rs/guppy/releases/tag/target-spec-3.6.0

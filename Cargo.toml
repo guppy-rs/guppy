@@ -77,7 +77,7 @@ static_assertions = "1.1.0"
 supports-color = "3.0.2"
 tabular = { version = "0.2.0", features = ["ansi-cell"] }
 target-lexicon = { version = "0.13.5", features = ["std"] }
-target-spec = { version = "3.8.0", path = "target-spec" }
+target-spec = { version = "3.9.0", path = "target-spec" }
 test-case = "3.3.1"
 thiserror = "2.0.21"
 toml = "1.1.8"

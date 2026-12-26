@@ -79,12 +79,12 @@ update. The last 6 months of stable Rust releases will be supported.
 To pretty-print target-spec errors, consider using the [miette](https://docs.rs/miette)
 diagnostic library with [target-spec-miette](https://crates.io/crates/target-spec-miette).
 
-[`Platform`]: https://docs.rs/target-spec/3.8.0/target_spec/platform/struct.Platform.html "struct target_spec::platform::Platform"
-[`TargetSpec`]: https://docs.rs/target-spec/3.8.0/target_spec/spec/enum.TargetSpec.html "enum target_spec::spec::TargetSpec"
-[`Platform::new_custom_cfg`]: https://docs.rs/target-spec/3.8.0/target_spec/platform/struct.Platform.html#method.new_custom_cfg "associated function target_spec::platform::Platform::new_custom_cfg"
-[`Platform::new_custom`]: https://docs.rs/target-spec/3.8.0/target_spec/platform/struct.Platform.html#method.new_custom "associated function target_spec::platform::Platform::new_custom"
-[`summaries`]: https://docs.rs/target-spec/3.8.0/target_spec/summaries/index.html "mod target_spec::summaries"
-[`TargetFeatures`]: https://docs.rs/target-spec/3.8.0/target_spec/platform/enum.TargetFeatures.html "enum target_spec::platform::TargetFeatures"
+[`Platform`]: https://docs.rs/target-spec/3.9.0/target_spec/platform/struct.Platform.html "struct target_spec::platform::Platform"
+[`TargetSpec`]: https://docs.rs/target-spec/3.9.0/target_spec/spec/enum.TargetSpec.html "enum target_spec::spec::TargetSpec"
+[`Platform::new_custom_cfg`]: https://docs.rs/target-spec/3.9.0/target_spec/platform/struct.Platform.html#method.new_custom_cfg "associated function target_spec::platform::Platform::new_custom_cfg"
+[`Platform::new_custom`]: https://docs.rs/target-spec/3.9.0/target_spec/platform/struct.Platform.html#method.new_custom "associated function target_spec::platform::Platform::new_custom"
+[`summaries`]: https://docs.rs/target-spec/3.9.0/target_spec/summaries/index.html "mod target_spec::summaries"
+[`TargetFeatures`]: https://docs.rs/target-spec/3.9.0/target_spec/platform/enum.TargetFeatures.html "enum target_spec::platform::TargetFeatures"
 [`proptest`]: https://docs.rs/proptest/1.11.0/proptest/index.html "mod proptest"
 <!-- cargo-sync-rdme ]] -->
 
