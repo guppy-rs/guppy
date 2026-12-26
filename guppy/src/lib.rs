@@ -91,7 +91,7 @@
 
 // Setting html_root_url lets hakari's README link to guppy's docs.
 // cargo-release updates the version.
-#![doc(html_root_url = "https://docs.rs/guppy/0.19.1")]
+#![doc(html_root_url = "https://docs.rs/guppy/0.19.2")]
 #![warn(missing_docs)]
 #![cfg_attr(doc_cfg, feature(doc_cfg))]
 

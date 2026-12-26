@@ -47,7 +47,7 @@ fixedbitset = { version = "0.5.7", default-features = false }
 fixtures = { path = "fixtures" }
 fs_extra = "1.3.0"
 globset = "0.4.20"
-guppy = { version = "0.19.1", path = "guppy" }
+guppy = { version = "0.19.2", path = "guppy" }
 guppy-cmdlib = { path = "guppy-cmdlib" }
 guppy-summaries = { version = "0.8.0", path = "guppy-summaries" }
 guppy-workspace-hack = "0.1.0"

@@ -3,6 +3,8 @@
 <!-- next-header -->
 ## Unreleased - ReleaseDate
 
+## [0.19.2] - 2026-12-26
+
 This release makes guppy match Cargo more closely, both for platform-specific dependencies and for dev-dependencies in `CargoSet`. It also fixes incorrect results for package and feature sets that contain only part of a dependency cycle. If you turn off debug assertions through `RUSTFLAGS`, you'll need to call the new `Platform::set_debug_assertions` method.
 
 ### Added
@@ -1341,6 +1343,7 @@ lazy_static = "0.2"
 - Initial release.
 
 <!-- next-url -->
+[0.19.2]: https://github.com/guppy-rs/guppy/releases/tag/guppy-0.19.2
 [0.19.1]: https://github.com/guppy-rs/guppy/releases/tag/guppy-0.19.1
 [0.19.0]: https://github.com/guppy-rs/guppy/releases/tag/guppy-0.19.0
 [0.18.0]: https://github.com/guppy-rs/guppy/releases/tag/guppy-0.18.0

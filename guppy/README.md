@@ -99,19 +99,19 @@ for link in package.direct_links() {
 For more examples, see
 [the `examples` directory](https://github.com/guppy-rs/guppy/tree/main/guppy/examples).
 
-[crate::graph::PackageGraph]: https://docs.rs/guppy/0.19.1/guppy/graph/graph_impl/struct.PackageGraph.html "struct guppy::graph::graph_impl::PackageGraph"
-[crate::graph::Cycles]: https://docs.rs/guppy/0.19.1/guppy/graph/cycles/struct.Cycles.html "struct guppy::graph::cycles::Cycles"
-[crate::graph::PackageMetadata]: https://docs.rs/guppy/0.19.1/guppy/graph/graph_impl/struct.PackageMetadata.html "struct guppy::graph::graph_impl::PackageMetadata"
-[crate::graph::PackageLink]: https://docs.rs/guppy/0.19.1/guppy/graph/graph_impl/struct.PackageLink.html "struct guppy::graph::graph_impl::PackageLink"
-[crate::graph::PackageQuery]: https://docs.rs/guppy/0.19.1/guppy/graph/query/struct.PackageQuery.html "struct guppy::graph::query::PackageQuery"
-[crate::graph::PackageQuery::resolve]: https://docs.rs/guppy/0.19.1/guppy/graph/query/struct.PackageQuery.html#method.resolve "method guppy::graph::query::PackageQuery::resolve"
-[crate::graph::PackageQuery::resolve_with_fn]: https://docs.rs/guppy/0.19.1/guppy/graph/query/struct.PackageQuery.html#method.resolve_with_fn "method guppy::graph::query::PackageQuery::resolve_with_fn"
-[crate::graph::PackageSet]: https://docs.rs/guppy/0.19.1/guppy/graph/resolve/struct.PackageSet.html "struct guppy::graph::resolve::PackageSet"
-[crate::graph::feature::FeatureGraph]: https://docs.rs/guppy/0.19.1/guppy/graph/feature/graph_impl/struct.FeatureGraph.html "struct guppy::graph::feature::graph_impl::FeatureGraph"
-[crate::graph::feature::FeatureQuery]: https://docs.rs/guppy/0.19.1/guppy/graph/feature/query/struct.FeatureQuery.html "struct guppy::graph::feature::query::FeatureQuery"
-[crate::graph::feature::FeatureSet]: https://docs.rs/guppy/0.19.1/guppy/graph/feature/resolve/struct.FeatureSet.html "struct guppy::graph::feature::resolve::FeatureSet"
-[crate::graph::feature::FeatureSet::into_cargo_set]: https://docs.rs/guppy/0.19.1/guppy/graph/feature/resolve/struct.FeatureSet.html#method.into_cargo_set "method guppy::graph::feature::resolve::FeatureSet::into_cargo_set"
-[crate::graph::cargo::CargoSet]: https://docs.rs/guppy/0.19.1/guppy/graph/cargo/cargo_api/struct.CargoSet.html "struct guppy::graph::cargo::cargo_api::CargoSet"
+[crate::graph::PackageGraph]: https://docs.rs/guppy/0.19.2/guppy/graph/graph_impl/struct.PackageGraph.html "struct guppy::graph::graph_impl::PackageGraph"
+[crate::graph::Cycles]: https://docs.rs/guppy/0.19.2/guppy/graph/cycles/struct.Cycles.html "struct guppy::graph::cycles::Cycles"
+[crate::graph::PackageMetadata]: https://docs.rs/guppy/0.19.2/guppy/graph/graph_impl/struct.PackageMetadata.html "struct guppy::graph::graph_impl::PackageMetadata"
+[crate::graph::PackageLink]: https://docs.rs/guppy/0.19.2/guppy/graph/graph_impl/struct.PackageLink.html "struct guppy::graph::graph_impl::PackageLink"
+[crate::graph::PackageQuery]: https://docs.rs/guppy/0.19.2/guppy/graph/query/struct.PackageQuery.html "struct guppy::graph::query::PackageQuery"
+[crate::graph::PackageQuery::resolve]: https://docs.rs/guppy/0.19.2/guppy/graph/query/struct.PackageQuery.html#method.resolve "method guppy::graph::query::PackageQuery::resolve"
+[crate::graph::PackageQuery::resolve_with_fn]: https://docs.rs/guppy/0.19.2/guppy/graph/query/struct.PackageQuery.html#method.resolve_with_fn "method guppy::graph::query::PackageQuery::resolve_with_fn"
+[crate::graph::PackageSet]: https://docs.rs/guppy/0.19.2/guppy/graph/resolve/struct.PackageSet.html "struct guppy::graph::resolve::PackageSet"
+[crate::graph::feature::FeatureGraph]: https://docs.rs/guppy/0.19.2/guppy/graph/feature/graph_impl/struct.FeatureGraph.html "struct guppy::graph::feature::graph_impl::FeatureGraph"
+[crate::graph::feature::FeatureQuery]: https://docs.rs/guppy/0.19.2/guppy/graph/feature/query/struct.FeatureQuery.html "struct guppy::graph::feature::query::FeatureQuery"
+[crate::graph::feature::FeatureSet]: https://docs.rs/guppy/0.19.2/guppy/graph/feature/resolve/struct.FeatureSet.html "struct guppy::graph::feature::resolve::FeatureSet"
+[crate::graph::feature::FeatureSet::into_cargo_set]: https://docs.rs/guppy/0.19.2/guppy/graph/feature/resolve/struct.FeatureSet.html#method.into_cargo_set "method guppy::graph::feature::resolve::FeatureSet::into_cargo_set"
+[crate::graph::cargo::CargoSet]: https://docs.rs/guppy/0.19.2/guppy/graph/cargo/cargo_api/struct.CargoSet.html "struct guppy::graph::cargo::cargo_api::CargoSet"
 <!-- cargo-sync-rdme ]] -->
 
 ## Contributing

@@ -146,7 +146,7 @@ These features will be added as time permits.
 [HakariBuilder::from_summary]: https://docs.rs/hakari/0.18.0/hakari/hakari/struct.HakariBuilder.html#method.from_summary "associated function hakari::hakari::HakariBuilder::from_summary"
 [HakariBuilder::to_summary]: https://docs.rs/hakari/0.18.0/hakari/hakari/struct.HakariBuilder.html#method.to_summary "method hakari::hakari::HakariBuilder::to_summary"
 [HakariBuilder::compute]: https://docs.rs/hakari/0.18.0/hakari/hakari/struct.HakariBuilder.html#method.compute "method hakari::hakari::HakariBuilder::compute"
-[guppy::graph::cargo]: https://docs.rs/guppy/0.19.1/guppy/graph/cargo/index.html "mod guppy::graph::cargo"
+[guppy::graph::cargo]: https://docs.rs/guppy/0.19.2/guppy/graph/cargo/index.html "mod guppy::graph::cargo"
 [internals::ComputedMap]: https://docs.rs/hakari/0.18.0/hakari/hakari/type.ComputedMap.html "type hakari::hakari::ComputedMap"
 [internals::OutputMap]: https://docs.rs/hakari/0.18.0/hakari/hakari/type.OutputMap.html "type hakari::hakari::OutputMap"
 [rayon]: https://docs.rs/rayon/1.12.0/rayon/index.html "mod rayon"
