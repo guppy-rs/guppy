@@ -62,9 +62,6 @@ syn = { version = "1", features = ["clone-impls", "derive", "full", "parsing", "
 [target.riscv64gc-unknown-netbsd.dependencies]
 libc = { version = "0.2", features = ["std"] }
 
-[target.riscv64gc-unknown-netbsd.build-dependencies]
-libc = { version = "0.2", features = ["std"] }
-
 ### END HAKARI SECTION
 
 # This part of the file should be preserved at the end.

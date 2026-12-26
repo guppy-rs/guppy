@@ -123,6 +123,11 @@ generate --diff` in CI, it may fail until you regenerate the workspace-hack.
 - If `output-single-feature = true` was set in `hakari.toml`, `cargo hakari
   verify` always failed. It now ignores this option.
 
+- With `unify-target-host = "none"` and `resolver = "2"` or `"3"`, a dependency
+  is allowed to have different features for the target and the host. Previously,
+  `cargo hakari verify` failed anyway, and `cargo hakari generate` added lines
+  that weren't needed.
+
 - `cargo hakari generate` now adds fewer lines that aren't needed.
 
   For example, say that you have two crates, `server` and `cli`:

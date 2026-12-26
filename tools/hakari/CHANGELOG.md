@@ -47,6 +47,12 @@
   includes final excludes.
 - `HakariBuilder::verify` always failed if `output_single_feature` was set to
   true. It now ignores this option.
+- With `UnifyTargetHost::None` and version 2 or 3 of the resolver, hakari no
+  longer lists a dependency only because it's built with different features for
+  the target and the host. Previously, verification failed for such a
+  dependency, even though this option allows it.
+
+  The generated output may have fewer lines as a result.
 - Hakari now adds fewer lines that aren't needed. Previously, it could check
   what one section builds, such as `[build-dependencies]`, without the other
   sections that Cargo builds along with it. With final excludes, the generated
