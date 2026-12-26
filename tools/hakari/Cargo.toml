@@ -62,6 +62,9 @@ guppy-workspace-hack.workspace = true
 [dev-dependencies]
 camino-tempfile.workspace = true
 fixtures.workspace = true
+# A test checks that hakari rejects custom platforms, and it needs this feature
+# to create one with `Platform::new_custom_cfg`.
+guppy = { workspace = true, features = ["custom-cfg-platforms"] }
 
 [features]
 proptest1 = ["proptest", "proptest-derive", "guppy/proptest1"]

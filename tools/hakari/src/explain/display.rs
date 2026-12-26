@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use crate::{explain::HakariExplain, platforms::InputPlatform};
-use guppy::graph::{DependencyDirection, feature::StandardFeatures};
+use guppy::{
+    graph::{DependencyDirection, feature::StandardFeatures},
+    platform::{Platform, TargetFeatures},
+};
 use itertools::Itertools;
 use owo_colors::{OwoColorize, Style};
 use std::{collections::BTreeSet, fmt};
@@ -39,8 +42,8 @@ impl<'g, 'a, 'explain> HakariExplainDisplay<'g, 'a, 'explain> {
                     .platforms
                     .input_platform(idx)
                     .expect("computed map's platforms are from this builder");
-                let triple_str = platform.triple_str();
-                write!(f, "{}", triple_str.style(self.styles.platform_style))
+                let platform_display = PlatformDisplay { platform };
+                write!(f, "{}", platform_display.style(self.styles.platform_style))
             }
             InputPlatform::Always => write!(f, "all"),
         }
@@ -182,6 +185,52 @@ impl Styles {
     }
 }
 
+/// Formats a platform for the "platform" column of the tables that `cargo
+/// hakari explain` and `cargo hakari verify` print.
+///
+/// Any options that the platform sets, such as `--cfg` flags, are shown after
+/// the triple:
+///
+/// ```text
+/// aarch64-apple-darwin (flags: my_flag)
+/// ```
+#[derive(Clone, Debug)]
+struct PlatformDisplay<'a> {
+    platform: &'a Platform,
+}
+
+impl fmt::Display for PlatformDisplay<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.platform.triple_str())?;
+
+        let mut options = Vec::new();
+        let cfgs = self.platform.cfgs();
+        if cfgs.len() > 0 {
+            options.push(format!("flags: {}", cfgs.format(", ")));
+        }
+        match self.platform.target_features() {
+            TargetFeatures::Unknown => {}
+            TargetFeatures::All => options.push("target features: all".to_owned()),
+            TargetFeatures::Features(features) if features.is_empty() => {
+                options.push("target features: none".to_owned());
+            }
+            TargetFeatures::Features(features) => {
+                options.push(format!("target features: {}", features.iter().format(", ")));
+            }
+            other => options.push(format!("target features: {other:?}")),
+        }
+        // Debug assertions are on by default -- only show this if they're off.
+        if !self.platform.debug_assertions() {
+            options.push("debug assertions: off".to_owned());
+        }
+
+        if !options.is_empty() {
+            write!(f, " ({})", options.join("; "))?;
+        }
+        Ok(())
+    }
+}
+
 #[derive(Clone, Debug)]
 struct FeatureDisplay<'g, 'a> {
     features: &'a BTreeSet<&'g str>,
@@ -201,5 +250,26 @@ impl fmt::Display for FeatureDisplay<'_, '_> {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn platform_display_shows_debug_assertions() {
+        let mut platform = Platform::new("x86_64-unknown-linux-gnu", TargetFeatures::Unknown)
+            .expect("triple is known");
+        for (debug_assertions, expected) in [
+            (true, "x86_64-unknown-linux-gnu"),
+            (false, "x86_64-unknown-linux-gnu (debug assertions: off)"),
+        ] {
+            platform.set_debug_assertions(debug_assertions);
+            let display = PlatformDisplay {
+                platform: &platform,
+            };
+            assert_eq!(display.to_string(), expected);
+        }
     }
 }
