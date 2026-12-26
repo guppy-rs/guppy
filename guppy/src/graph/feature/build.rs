@@ -125,8 +125,8 @@ impl FeatureGraphBuildState {
                     // A cross-package edge lands on a different node per link,
                     // so emit one per link.
                     //
-                    // If the dependency is weak, each link with optional
-                    // declarations also gets its own weak index.
+                    // If the dependency is weak, links with optional
+                    // declarations share the weak index for its `dep:` node.
                     for link in links {
                         let slash = if *weak {
                             self.make_weak_slash_impl(&metadata, link)
@@ -354,7 +354,7 @@ impl FeatureGraphBuildState {
         SlashForm::Weak(Box::new(WeakSlashImpl {
             required,
             optional,
-            index: self.weak.insert(link.edge_ix(), optional_dependency_ix),
+            index: self.weak.insert(optional_dependency_ix),
         }))
     }
 
