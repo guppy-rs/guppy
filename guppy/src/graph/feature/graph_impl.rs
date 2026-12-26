@@ -17,11 +17,7 @@ use crate::{
 };
 use ahash::AHashMap;
 use debug_ignore::DebugIgnore;
-use petgraph::{
-    algo::has_path_connecting,
-    prelude::*,
-    visit::{EdgeFiltered, IntoNodeReferences},
-};
+use petgraph::{algo::has_path_connecting, prelude::*, visit::EdgeFiltered};
 use smallvec::SmallVec;
 use std::{fmt, iter, iter::FromIterator, sync::OnceLock};
 
@@ -472,14 +468,10 @@ impl<'g> FeatureId<'g> {
     }
 
     pub(super) fn from_node(package_graph: &'g PackageGraph, node: &FeatureNode) -> Self {
-        let package_id = &package_graph.dep_graph[node.package_ix];
-        let metadata = package_graph
-            .metadata(package_id)
-            .expect("package ID should have valid metadata");
-        let feature = Self::node_to_feature(metadata, node);
+        let metadata = package_graph.metadata_for_ix(node.package_ix);
         Self {
-            package_id,
-            label: feature,
+            package_id: metadata.id(),
+            label: Self::node_to_feature(metadata, node),
         }
     }
 
@@ -640,10 +632,7 @@ impl<'g> FeatureMetadata<'g> {
 
     /// Returns the package metadata corresponding to this feature metadata.
     pub fn package(&self) -> PackageMetadata<'g> {
-        self.graph
-            .package_graph
-            .metadata(self.package_id())
-            .expect("valid package ID")
+        self.graph.package_graph.metadata_for_ix(self.package_ix())
     }
 
     /// Returns the label for this feature.
@@ -692,18 +681,8 @@ impl FeatureGraphImpl {
     pub(super) fn new(package_graph: &PackageGraph) -> Self {
         let mut build_state = FeatureGraphBuildState::new(package_graph);
 
-        // Graph returns its node references in order -- check this in debug builds.
-        let mut prev_ix = None;
-        for (package_ix, package_id) in package_graph.dep_graph.node_references() {
-            if let Some(prev_ix) = prev_ix {
-                debug_assert_eq!(package_ix.index(), prev_ix + 1, "package ixs are in order");
-            }
-            prev_ix = Some(package_ix.index());
-
-            let metadata = package_graph
-                .metadata(package_id)
-                .expect("valid package ID");
-            build_state.add_nodes(metadata);
+        for package_ix in package_graph.dep_graph.node_indices() {
+            build_state.add_nodes(package_graph.metadata_for_ix(package_ix));
         }
 
         build_state.end_nodes();

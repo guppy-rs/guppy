@@ -437,8 +437,9 @@ impl<'g> PackageSet<'g> {
         direction: DependencyDirection,
     ) -> impl ExactSizeIterator<Item = PackageMetadata<'g>> + 'a {
         let graph = self.graph;
-        self.package_ids(direction)
-            .map(move |package_id| graph.metadata(package_id).expect("known package IDs"))
+        self.core
+            .topo(self.graph.dep_graph(), self.graph.sccs(), direction)
+            .map(move |package_ix| graph.metadata_for_ix(package_ix))
     }
 
     /// Returns the set of "root package" IDs in the specified direction.
@@ -482,11 +483,7 @@ impl<'g> PackageSet<'g> {
         self.core
             .roots(self.graph.dep_graph(), self.graph.sccs(), direction)
             .into_iter()
-            .map(move |package_ix| {
-                package_graph
-                    .metadata(&package_graph.dep_graph[package_ix])
-                    .expect("invalid node index")
-            })
+            .map(move |package_ix| package_graph.metadata_for_ix(package_ix))
     }
 
     /// Creates an iterator over `PackageLink` instances.
@@ -651,10 +648,7 @@ where
     ER: GraphEdgeRef<'g, PackageLinkImpl, PackageIx>,
 {
     fn visit_node(&self, node: NR, f: &mut DotWrite<'_, '_>) -> fmt::Result {
-        let metadata = self
-            .graph
-            .metadata(node.weight())
-            .expect("visited node should have associated metadata");
+        let metadata = self.graph.metadata_for_ix(node.id());
         self.inner.visit_package(metadata, f)
     }
 
