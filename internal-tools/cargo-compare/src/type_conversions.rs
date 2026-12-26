@@ -11,7 +11,7 @@ pub trait ToGuppy {
     fn to_guppy(&self) -> Self::Guppy;
 }
 
-impl ToGuppy for cargo::core::PackageId {
+impl ToGuppy for cargo::workspace::PackageId {
     type Guppy = guppy::PackageId;
 
     fn to_guppy(&self) -> Self::Guppy {

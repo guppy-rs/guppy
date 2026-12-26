@@ -3,13 +3,11 @@
 
 use crate::{GlobalContext, type_conversions::ToGuppy};
 use cargo::{
-    core::{
-        FeatureValue, PackageIdSpec, Workspace,
-        compiler::{CompileKind, CompileTarget, RustcTargetData},
-        resolver::{CliFeatures, ForceAllTargets, HasDevUnits, features::FeaturesFor},
-    },
+    compiler::{CompileKind, CompileTarget, RustcTargetData},
     ops::resolve_ws_with_opts,
+    resolver::{CliFeatures, ForceAllTargets, HasDevUnits, features::FeaturesFor},
     util::interning::InternedString,
+    workspace::{FeatureValue, PackageIdSpec, Workspace},
 };
 use clap::Parser;
 use color_eyre::eyre::{Result, bail};
