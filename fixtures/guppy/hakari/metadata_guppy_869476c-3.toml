@@ -49,8 +49,6 @@ serde = { version = "1", features = ["derive", "serde_derive", "std"] }
 serde_json = { version = "1", features = ["raw_value", "std"] }
 
 [build-dependencies]
-proc-macro2 = { version = "1", features = ["proc-macro"] }
-quote = { version = "1", features = ["proc-macro"] }
 syn = { version = "1", features = ["clone-impls", "derive", "full", "parsing", "printing", "proc-macro", "quote", "visit"] }
 
 [target.mips-unknown-linux-musl.dependencies]

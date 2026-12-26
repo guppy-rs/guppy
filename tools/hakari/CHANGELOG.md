@@ -41,6 +41,14 @@
 
   The generated output may have new lines as a result. In rare cases, one of them
   isn't strictly needed, which is harmless.
+- Hakari now adds fewer lines that aren't needed. Previously, it could check
+  what one section builds, such as `[build-dependencies]`, without the other
+  sections that Cargo builds along with it. With final excludes, the generated
+  workspace-hack could also fail verification.
+
+  If platforms are set, some lines may also move from the top-level sections to
+  the `[target.<triple>]` sections. This is rare with versions 2 and 3 of the
+  resolver, and more common with version 1.
 
 ## [0.18.0] - 2026-09-19
 

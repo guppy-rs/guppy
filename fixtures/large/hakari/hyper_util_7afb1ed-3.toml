@@ -46,8 +46,6 @@
 tokio = { version = "1", features = ["io-util", "macros", "net", "signal", "test-util"] }
 
 [build-dependencies]
-proc-macro2 = { version = "1" }
-quote = { version = "1" }
 syn = { version = "2", features = ["full", "visit-mut"] }
 
 ### END HAKARI SECTION
