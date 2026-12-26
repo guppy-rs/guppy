@@ -59,6 +59,12 @@ pub static METADATA_BUILDDEP_DEVDEP: &str =
     "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/devdep#0.1.0";
 pub static METADATA_BUILDDEP_BUILDDEP: &str =
     "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/builddep#0.1.0";
+pub static METADATA_BUILDDEP_DASH_REQ: &str =
+    "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/dash-req#0.1.0";
+pub static METADATA_BUILDDEP_DASH_BOTH: &str =
+    "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/dash-both#0.1.0";
+pub static METADATA_BUILDDEP_DASH_OPT: &str =
+    "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/dash-opt#0.1.0";
 
 pub static METADATA_DUPS_PATH: &str = "../small/metadata_dups.json";
 pub static METADATA_DUPS_TESTCRATE: &str =

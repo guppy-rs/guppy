@@ -14,25 +14,25 @@ triple = 'riscv32imafc-esp-espidf'
 target-features = 'all'
 flags = ['flag_test', 'test_flag']
 [[metadata.omitted-packages.ids]]
-name = 'builddep'
+name = 'dash-both'
 version = '0.1.0'
-workspace-path = 'builddep'
+workspace-path = 'dash-both'
 
 [[metadata.omitted-packages.ids]]
-name = 'hostuser'
+name = 'dash-opt'
 version = '0.1.0'
-workspace-path = 'hostuser'
+workspace-path = 'dash-opt'
 
 [[metadata.features-only]]
-name = 'builddep'
+name = 'dash-both'
 version = '0.1.0'
-workspace-path = 'builddep'
+workspace-path = 'dash-both'
 features = []
 
 [[metadata.features-only]]
-name = 'devdep'
+name = 'dash-opt'
 version = '0.1.0'
-workspace-path = 'devdep'
+workspace-path = 'dash-opt'
 features = []
 
 [[metadata.features-only]]
@@ -49,15 +49,15 @@ status = 'initial'
 features = []
 
 [[target-package]]
-name = 'platdep'
+name = 'optbuilddep'
 version = '0.1.0'
-workspace-path = 'platdep'
+workspace-path = 'optbuilddep'
 status = 'initial'
 features = []
 
 [[target-package]]
-name = 'targetuser'
+name = 'reqbuilddep'
 version = '0.1.0'
-workspace-path = 'targetuser'
+workspace-path = 'reqbuilddep'
 status = 'initial'
 features = []

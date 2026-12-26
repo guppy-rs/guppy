@@ -7,6 +7,20 @@
 
 - `PackageGraph` construction now returns an error if a package ID is listed more than once in the metadata. Previously, this was accepted, and produced an inconsistent graph. (Cargo never generates metadata like this.)
 
+### Fixed
+
+- Fixed a panic in `PackageGraph::feature_graph` if a package lists the same dependency twice, once with `-` and once with `_`. For example:
+
+  ```toml
+  [dependencies]
+  foo-bar = "1"
+
+  [build-dependencies]
+  foo_bar = { package = "foo-bar", version = "1", optional = true }
+  ```
+
+  `CargoSet` could also return the wrong features for packages like this. Now, `foo-bar/std` only turns on `std` for the normal dependency, and `foo_bar/std` only turns it on for the build dependency.
+
 ## [0.19.2] - 2026-12-26
 
 This release makes guppy match Cargo more closely, both for platform-specific dependencies and for dev-dependencies in `CargoSet`. It also fixes incorrect results for package and feature sets that contain only part of a dependency cycle. If you turn off debug assertions through `RUSTFLAGS`, you'll need to call the new `Platform::set_debug_assertions` method.

@@ -22,9 +22,9 @@ triple = 'x86_64-unknown-redox'
 target-features = 'all'
 flags = ['foo']
 [[metadata.omitted-packages.ids]]
-name = 'main'
+name = 'devdep'
 version = '0.1.0'
-workspace-path = 'main'
+workspace-path = 'devdep'
 
 [[metadata.features-only]]
 name = 'builddep'
@@ -33,15 +33,22 @@ workspace-path = 'builddep'
 features = []
 
 [[metadata.features-only]]
-name = 'normaldep'
+name = 'main'
 version = '0.1.0'
-workspace-path = 'normaldep'
+workspace-path = 'main'
 features = []
 
 [[host-package]]
-name = 'devdep'
+name = 'dash-opt'
 version = '0.1.0'
-workspace-path = 'devdep'
+workspace-path = 'dash-opt'
+status = 'initial'
+features = []
+
+[[host-package]]
+name = 'dash-req'
+version = '0.1.0'
+workspace-path = 'dash-req'
 status = 'initial'
 features = []
 
@@ -49,13 +56,6 @@ features = []
 name = 'hostuser'
 version = '0.1.0'
 workspace-path = 'hostuser'
-status = 'initial'
-features = []
-
-[[host-package]]
-name = 'normaldep'
-version = '0.1.0'
-workspace-path = 'normaldep'
 status = 'initial'
 features = []
 

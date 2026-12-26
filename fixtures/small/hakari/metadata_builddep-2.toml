@@ -22,6 +22,11 @@
 # triple = 'riscv64imac-unknown-none-elf'
 # target-features = []
 # [[traversal-excludes.ids]]
+# name = 'dash-both'
+# version = '0.1.0'
+# workspace-path = 'dash-both'
+#
+# [[traversal-excludes.ids]]
 # name = 'devdep'
 # version = '0.1.0'
 # workspace-path = 'devdep'
@@ -32,43 +37,38 @@
 # workspace-path = 'main'
 #
 # [[traversal-excludes.ids]]
-# name = 'optbuilddep'
+# name = 'platdep'
 # version = '0.1.0'
-# workspace-path = 'optbuilddep'
-#
-# [[traversal-excludes.ids]]
-# name = 'pmdep'
-# version = '0.1.0'
-# workspace-path = 'pmdep'
+# workspace-path = 'platdep'
 #
 # [[traversal-excludes.ids]]
 # name = 'winbuilddep'
 # version = '0.1.0'
 # workspace-path = 'winbuilddep'
 # [[final-excludes.ids]]
+# name = 'dash-req'
+# version = '0.1.0'
+# workspace-path = 'dash-req'
+#
+# [[final-excludes.ids]]
 # name = 'hostuser'
 # version = '0.1.0'
 # workspace-path = 'hostuser'
 #
 # [[final-excludes.ids]]
-# name = 'normaldep'
+# name = 'main'
 # version = '0.1.0'
-# workspace-path = 'normaldep'
+# workspace-path = 'main'
 #
 # [[final-excludes.ids]]
-# name = 'optbuilddep'
+# name = 'platdep'
 # version = '0.1.0'
-# workspace-path = 'optbuilddep'
+# workspace-path = 'platdep'
 #
 # [[final-excludes.ids]]
 # name = 'pmdep'
 # version = '0.1.0'
 # workspace-path = 'pmdep'
-#
-# [[final-excludes.ids]]
-# name = 'reqbuilddep'
-# version = '0.1.0'
-# workspace-path = 'reqbuilddep'
 #
 # [[final-excludes.ids]]
 # name = 'winbuilddep'

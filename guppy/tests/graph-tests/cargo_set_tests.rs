@@ -579,6 +579,8 @@ fn test_initials_platform_host_include_dev() {
 
         let expected_packages: HashSet<_> = [
             "builddep@0.1.0",
+            "dash-both@0.1.0",
+            "dash-req@0.1.0",
             "devdep@0.1.0",
             "hostuser@0.1.0",
             "main@0.1.0",

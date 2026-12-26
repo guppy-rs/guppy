@@ -12,9 +12,9 @@ spec = 'any'
 [metadata.target-platform]
 spec = 'always'
 [[metadata.omitted-packages.ids]]
-name = 'normaldep'
+name = 'hostuser'
 version = '0.1.0'
-workspace-path = 'normaldep'
+workspace-path = 'hostuser'
 
 [[metadata.features-only]]
 name = 'builddep'
@@ -23,36 +23,45 @@ workspace-path = 'builddep'
 features = ['alloc', 'std']
 
 [[metadata.features-only]]
-name = 'normaldep'
+name = 'hostuser'
 version = '0.1.0'
-workspace-path = 'normaldep'
-features = ['alloc', 'std']
+workspace-path = 'hostuser'
+features = ['normaldep']
+optional-deps = ['normaldep']
 
 [[host-package]]
-name = 'builddep'
+name = 'dash-both'
 version = '0.1.0'
-workspace-path = 'builddep'
+workspace-path = 'dash-both'
 status = 'initial'
 features = ['alloc', 'std']
 
 [[host-package]]
-name = 'devdep'
+name = 'dash-opt'
 version = '0.1.0'
-workspace-path = 'devdep'
+workspace-path = 'dash-opt'
 status = 'initial'
 features = ['alloc', 'std']
 
 [[host-package]]
-name = 'normaldep'
+name = 'main'
 version = '0.1.0'
-workspace-path = 'normaldep'
+workspace-path = 'main'
+status = 'initial'
+features = ['builddep', 'builddep-slash', 'dash-both-slash', 'dash-both-underscore-slash', 'dash-opt-both-slash', 'dash-opt-colon', 'dash-opt-slash', 'dash-opt-slash-and-weak', 'dash-opt-underscore-colon', 'dash-opt-underscore-slash', 'dash-opt-underscore-weak', 'dash-opt-weak', 'dash-req-colon', 'dash-req-slash', 'dash-req-underscore-slash', 'dash-req-underscore-weak', 'dep-colon', 'devdep', 'devdep-weak', 'hostuser-normaldep', 'normaldep', 'normaldep-weak', 'platdep', 'platdep-slash', 'platdep-weak', 'pmdep', 'pmdep-weak', 'reqbuilddep', 'reqbuilddep-weak', 'slash', 'targetuser-reqbuilddep', 'windows-dep-colon']
+optional-deps = ['dash-opt', 'dash_opt', 'dash_req', 'devdep', 'normaldep', 'optbuilddep', 'platdep', 'pmdep', 'reqbuilddep', 'winbuilddep']
+
+[[host-package]]
+name = 'platdep'
+version = '0.1.0'
+workspace-path = 'platdep'
 status = 'initial'
 features = ['alloc', 'std']
 
 [[host-package]]
-name = 'pmdep'
+name = 'reqbuilddep'
 version = '0.1.0'
-workspace-path = 'pmdep'
+workspace-path = 'reqbuilddep'
 status = 'initial'
 features = ['alloc', 'std']
 
@@ -65,15 +74,50 @@ features = ['reqbuilddep']
 optional-deps = ['reqbuilddep']
 
 [[host-package]]
+name = 'builddep'
+version = '0.1.0'
+workspace-path = 'builddep'
+status = 'workspace'
+features = ['alloc', 'std']
+
+[[host-package]]
+name = 'dash-req'
+version = '0.1.0'
+workspace-path = 'dash-req'
+status = 'workspace'
+features = ['alloc', 'std']
+
+[[host-package]]
+name = 'devdep'
+version = '0.1.0'
+workspace-path = 'devdep'
+status = 'workspace'
+features = ['alloc', 'std']
+
+[[host-package]]
+name = 'normaldep'
+version = '0.1.0'
+workspace-path = 'normaldep'
+status = 'workspace'
+features = ['alloc', 'std']
+
+[[host-package]]
+name = 'optbuilddep'
+version = '0.1.0'
+workspace-path = 'optbuilddep'
+status = 'workspace'
+features = ['alloc', 'std']
+
+[[host-package]]
+name = 'pmdep'
+version = '0.1.0'
+workspace-path = 'pmdep'
+status = 'workspace'
+features = ['alloc', 'std']
+
+[[host-package]]
 name = 'winbuilddep'
 version = '0.1.0'
 workspace-path = 'winbuilddep'
-status = 'initial'
-features = []
-
-[[host-package]]
-name = 'reqbuilddep'
-version = '0.1.0'
-workspace-path = 'reqbuilddep'
 status = 'workspace'
 features = []

@@ -173,29 +173,28 @@ impl<'g> CargoSetBuildState<'g> {
                           kind: DependencyKind| {
             let (from, to) = link.endpoints();
             let platform_spec = self.opts.platform_for(build_platform, kind);
-            let req_status = link.req_for_kind(kind).status();
-            // Check the complete set to figure out whether we look at required_on or
-            // enabled_on.
-            let consider_optional = feature_set
-                .contains((from.id(), FeatureLabel::OptionalDependency(link.dep_name())))
-                .unwrap_or_else(|_| {
-                    // If the feature ID isn't present, it means the dependency wasn't declared
-                    // as optional. In that case the value doesn't matter.
-                    debug_assert!(
-                        req_status.optional_status().is_never(),
-                        "for {} -> {}, dep '{}' not declared as optional",
-                        from.name(),
-                        to.name(),
-                        link.dep_name()
-                    );
-                    false
-                });
+            link.by_dep_name().iter().any(|named| {
+                let req_status = named.reqs.for_kind(kind).enabled();
+                if req_status.required_on(platform_spec) != EnabledTernary::Disabled {
+                    return true;
+                }
+                if req_status.optional_status().enabled_on(platform_spec)
+                    == EnabledTernary::Disabled
+                {
+                    return false;
+                }
 
-            if consider_optional {
-                req_status.enabled_on(platform_spec) != EnabledTernary::Disabled
-            } else {
-                req_status.required_on(platform_spec) != EnabledTernary::Disabled
-            }
+                feature_set
+                    .contains((from.id(), FeatureLabel::OptionalDependency(&named.dep_name)))
+                    .unwrap_or_else(|_| {
+                        panic!(
+                            "for {} -> {}, optional dep '{}' should have a dep: feature",
+                            from.id(),
+                            to.id(),
+                            named.dep_name
+                        )
+                    })
+            })
         };
 
         // Record workspace + direct third-party deps in these sets.

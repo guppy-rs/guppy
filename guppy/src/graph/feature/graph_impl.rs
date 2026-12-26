@@ -295,7 +295,7 @@ impl<'g> FeatureGraph<'g> {
                 // Dependency section and dep:foo style conditional links are always non-weak.
                 Some(EdgeLinks::NonWeak(make(link)))
             }
-            FeatureEdge::NamedFeatureWithSlash { link, slash } => Some(match slash {
+            FeatureEdge::NamedFeatureWithSlash { link, slash, .. } => Some(match slash {
                 SlashForm::Weak(weak) => EdgeLinks::Weak {
                     required: weak.required.as_ref().map(|half| make(half.get())),
                     optional: make(weak.optional.get()),
@@ -320,7 +320,7 @@ impl<'g> FeatureGraph<'g> {
             FeatureEdge::NamedFeature | FeatureEdge::FeatureToBase => return None,
             FeatureEdge::DependenciesSection(link)
             | FeatureEdge::NamedFeatureDepColon(link)
-            | FeatureEdge::NamedFeatureWithSlash { link, slash: _ } => link,
+            | FeatureEdge::NamedFeatureWithSlash { link, .. } => link,
         };
         Some(ConditionalLink::new(
             *self, source_ix, target_ix, edge_ix, link,
@@ -1165,9 +1165,37 @@ pub enum FeatureEdge {
     /// a = ["foo?/b"]
     /// ```
     NamedFeatureWithSlash {
+        dep_name: Box<str>,
         link: ConditionalLinkImpl,
         slash: SlashForm,
     },
+}
+
+impl FeatureEdge {
+    // Returns true if two edges between the same nodes should be combined into
+    // one.
+    //
+    // `foo-bar/std` and `foo_bar/std` can lead to the same node, but they apply
+    // to different declarations, so they need separate edges.
+    pub(super) fn can_combine(&self, other: &Self) -> bool {
+        match (self, other) {
+            (
+                Self::NamedFeatureWithSlash { dep_name, .. },
+                Self::NamedFeatureWithSlash {
+                    dep_name: other_dep_name,
+                    ..
+                },
+            ) => dep_name == other_dep_name,
+            (
+                Self::FeatureToBase
+                | Self::DependenciesSection(_)
+                | Self::NamedFeature
+                | Self::NamedFeatureDepColon(_)
+                | Self::NamedFeatureWithSlash { .. },
+                _,
+            ) => true,
+        }
+    }
 }
 
 /// Which form a [`FeatureEdge::NamedFeatureWithSlash`] takes. Not part of the

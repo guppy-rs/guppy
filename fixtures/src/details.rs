@@ -319,7 +319,8 @@ impl FixtureDetails {
     /// * All of a conditional link's package links share one dependency name,
     ///   and end at distinct packages.
     /// * A link to `dep:name` has package links with the dependency name
-    ///   `name`.
+    ///   `name`. A package link can have more than one name if they differ only
+    ///   in `-` versus `_`, so this ignores that difference.
     /// * A cross-package one has exactly one package link, ending at its `to`
     ///   feature's package.
     pub fn assert_conditional_link_package_links(&self, graph: &PackageGraph, msg: &str) {
@@ -359,7 +360,8 @@ impl FixtureDetails {
             match to.label() {
                 FeatureLabel::OptionalDependency(to_dep_name) => {
                     assert_eq!(
-                        dep_name, to_dep_name,
+                        dep_name.replace('-', "_"),
+                        to_dep_name.replace('-', "_"),
                         "{msg}: {link:?}: package links to dep:{to_dep_name} have that \
                          dependency name"
                     );

@@ -21,22 +21,29 @@ target-features = ['aes', 'rdrand', 'sse3', 'sse4.1', 'sse4.2', 'xsavec']
 flags = ['foo', 'test_flag']
 
 [[metadata.features-only]]
-name = 'pmdep'
+name = 'platdep'
 version = '0.1.0'
-workspace-path = 'pmdep'
+workspace-path = 'platdep'
+features = []
+
+[[target-package]]
+name = 'devdep'
+version = '0.1.0'
+workspace-path = 'devdep'
+status = 'initial'
+features = []
+
+[[target-package]]
+name = 'hostuser'
+version = '0.1.0'
+workspace-path = 'hostuser'
+status = 'initial'
 features = []
 
 [[target-package]]
 name = 'main'
 version = '0.1.0'
 workspace-path = 'main'
-status = 'initial'
-features = []
-
-[[target-package]]
-name = 'normaldep'
-version = '0.1.0'
-workspace-path = 'normaldep'
 status = 'initial'
 features = []
 
@@ -55,6 +62,27 @@ status = 'initial'
 features = []
 
 [[target-package]]
+name = 'dash-both'
+version = '0.1.0'
+workspace-path = 'dash-both'
+status = 'workspace'
+features = ['alloc']
+
+[[target-package]]
+name = 'dash-req'
+version = '0.1.0'
+workspace-path = 'dash-req'
+status = 'workspace'
+features = []
+
+[[target-package]]
+name = 'normaldep'
+version = '0.1.0'
+workspace-path = 'normaldep'
+status = 'workspace'
+features = []
+
+[[target-package]]
 name = 'targetuser'
 version = '0.1.0'
 workspace-path = 'targetuser'
@@ -62,9 +90,9 @@ status = 'workspace'
 features = []
 
 [[host-package]]
-name = 'pmdep'
+name = 'hostuser'
 version = '0.1.0'
-workspace-path = 'pmdep'
+workspace-path = 'hostuser'
 status = 'initial'
 features = []
 
@@ -76,9 +104,16 @@ status = 'workspace'
 features = []
 
 [[host-package]]
-name = 'hostuser'
+name = 'dash-both'
 version = '0.1.0'
-workspace-path = 'hostuser'
+workspace-path = 'dash-both'
+status = 'workspace'
+features = ['alloc']
+
+[[host-package]]
+name = 'pmdep'
+version = '0.1.0'
+workspace-path = 'pmdep'
 status = 'workspace'
 features = []
 

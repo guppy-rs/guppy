@@ -26,14 +26,14 @@
 # target-features = ['rdrand', 'sse', 'ssse3']
 # flags = ['tracing_unstable']
 # [[traversal-excludes.ids]]
-# name = 'hostuser'
+# name = 'dash-opt'
 # version = '0.1.0'
-# workspace-path = 'hostuser'
+# workspace-path = 'dash-opt'
 #
 # [[traversal-excludes.ids]]
-# name = 'pmdep'
+# name = 'platdep'
 # version = '0.1.0'
-# workspace-path = 'pmdep'
+# workspace-path = 'platdep'
 #
 # [[traversal-excludes.ids]]
 # name = 'targetuser'
@@ -45,14 +45,9 @@
 # version = '0.1.0'
 # workspace-path = 'winbuilddep'
 # [[final-excludes.ids]]
-# name = 'builddep'
+# name = 'dash-both'
 # version = '0.1.0'
-# workspace-path = 'builddep'
-#
-# [[final-excludes.ids]]
-# name = 'devdep'
-# version = '0.1.0'
-# workspace-path = 'devdep'
+# workspace-path = 'dash-both'
 
 ### END HAKARI SECTION
 
