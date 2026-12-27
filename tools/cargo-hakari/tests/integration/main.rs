@@ -3,6 +3,7 @@
 
 mod error_output;
 mod helpers;
+mod outside_member;
 mod platforms;
 #[cfg(unix)]
 mod publish;

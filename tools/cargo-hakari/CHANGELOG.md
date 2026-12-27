@@ -136,6 +136,30 @@ regenerate the workspace-hack.
 - If `hakari-package` isn't set in `hakari.toml`, commands other than `init` now
   exit with an error that says how to set it, rather than panicking.
 
+- Several `cargo hakari` commands now work when a workspace member or the
+  workspace-hack is outside the workspace root, such as a member at
+  `/repo/packages/app` in a workspace rooted at `/repo/rust`. (This is an
+  uncommon but supported way to use Cargo workspaces.) Previously:
+
+  - `manage-deps` panicked if it had to add or update the workspace-hack
+    dependency of a member outside the workspace root, sometimes after it had
+    already edited other `Cargo.toml` files. It returned an error if the
+    workspace-hack was outside the workspace root.
+  - `publish` could leave a member's `Cargo.toml` without its workspace-hack
+    dependency. If the workspace-hack has `publish = false`, `publish` removes
+    the dependency while it runs, and then adds it back. Adding it back failed
+    if the member or the workspace-hack was outside the workspace root.
+  - `generate` could panic if the workspace-hack was outside the workspace root,
+    for example if it had to list a path dependency inside the workspace root.
+    If the workspace root was also reached through a symlink, `generate` and
+    `disable` could fail to open the workspace-hack's `Cargo.toml`.
+
+- The `manage-deps` and `publish` commands now support a workspace-hack directory
+  that is a symlink, and write the symlink's path to each member's `Cargo.toml`.
+  Previously, they wrote the path of the directory that the symlink points to,
+  so Cargo saw two packages with the same name and failed. If that directory was
+  outside the workspace root, they returned an error instead.
+
 ## [0.9.39] - 2026-09-19
 
 ### Added
