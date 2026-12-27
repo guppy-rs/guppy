@@ -66,7 +66,7 @@ regex = { version = "1", features = ["aho-corasick", "memchr", "perf", "perf-cac
 regex-syntax = { version = "0.6", default-features = false, features = ["unicode-age", "unicode-bool", "unicode-case", "unicode-gencat", "unicode-perl", "unicode-script", "unicode-segment"] }
 same-file = { version = "1", default-features = false }
 serde = { version = "1", features = ["std"] }
-walkdir-cd6c3afff8ff167c = { package = "walkdir", path = "/Users/fakeuser/local/testworkspace/../walkdir", default-features = false }
+walkdir-cd6c3afff8ff167c = { package = "walkdir", path = "/Users/fakeuser/local/walkdir", default-features = false }
 walkdir-f595c2ba2a3f28df = { package = "walkdir", version = "2", default-features = false }
 yaml-rust = { version = "0.4", default-features = false }
 
@@ -74,7 +74,7 @@ yaml-rust = { version = "0.4", default-features = false }
 ctor = { version = "0.1", default-features = false }
 datatest-derive = { version = "0.4", default-features = false }
 proc-macro2 = { version = "1", features = ["proc-macro"] }
-quote = { path = "/Users/fakeuser/local/testworkspace/../quote", features = ["proc-macro"] }
+quote = { path = "/Users/fakeuser/local/quote", features = ["proc-macro"] }
 syn = { version = "1", features = ["clone-impls", "derive", "fold", "full", "parsing", "printing", "proc-macro", "quote"] }
 version_check = { version = "0.9", default-features = false }
 

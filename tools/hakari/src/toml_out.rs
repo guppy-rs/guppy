@@ -420,9 +420,10 @@ pub(crate) fn write_toml(
                         // PackageSource::Workspace shouldn't be possible unless the Hakari map
                         // was fiddled with. Regardless, we can handle it fine.
                         let path_out = if options.absolute_paths {
-                            // TODO: canonicalize paths here, removing .. etc? tricky if the path is
-                            // missing (as in tests)
-                            builder.graph().workspace().root().join(path)
+                            dep.manifest_path()
+                                .parent()
+                                .expect("manifest path has a parent")
+                                .to_owned()
                         } else {
                             let hakari_manifest_path = hakari_manifest_path.ok_or_else(|| {
                                 TomlOutError::PathWithoutHakari {
@@ -681,9 +682,41 @@ fn get_or_insert_table<'t>(parent: &'t mut Table, key: &str) -> &'t mut Table {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tests::helpers::TempWorkspace;
     use fixtures::json::*;
     use guppy::graph::DependencyDirection;
     use std::collections::{BTreeMap, btree_map::Entry};
+
+    #[test]
+    fn absolute_path_outside_workspace_root() {
+        let workspace = TempWorkspace::new(
+            &[("dep", "")],
+            &[(
+                "one",
+                "[dependencies]\ndep = { path = \"../../third-party/dep\" }\n",
+            )],
+        );
+        let graph = workspace.graph();
+        let mut builder = HakariBuilder::new(&graph, None).expect("builder created");
+        builder.set_output_single_feature(true);
+        let mut options = HakariOutputOptions::new();
+        options.set_absolute_paths(true);
+        let toml = builder
+            .compute()
+            .to_toml_string(&options)
+            .expect("TOML generated");
+
+        let base_dir = graph
+            .workspace()
+            .root()
+            .parent()
+            .expect("workspace root has a parent");
+        let expected = format!("path = \"{base_dir}/third-party/dep\"").replace('\\', "/");
+        assert!(
+            toml.contains(&expected),
+            "expected {expected} in the output, got:\n{toml}"
+        );
+    }
 
     #[test]
     fn make_package_name_unique() {

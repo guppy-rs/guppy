@@ -137,6 +137,10 @@ may need to regenerate your workspace-hack.
   Cargo saw two packages with the same name and failed. If that directory was
   outside the workspace root, `apply` returned an error instead.
 
+- With `HakariOutputOptions::set_absolute_paths`, path dependencies outside the
+  workspace root are now written out without `..` in them. For example,
+  `/repo/rust/../libs/dep` is now `/repo/libs/dep`.
+
 ## [0.18.0] - 2026-09-19
 
 ### Added
