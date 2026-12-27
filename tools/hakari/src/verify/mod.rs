@@ -64,8 +64,8 @@ impl<'g> HakariBuilder<'g> {
             // difference.
             let dependency_ids = hakari
                 .output_map
-                .values()
-                .flat_map(|packages| packages.keys().copied())
+                .iter()
+                .map(|dependency| dependency.package.id())
                 .collect();
             Err(VerifyErrors {
                 hakari: Box::new(hakari),

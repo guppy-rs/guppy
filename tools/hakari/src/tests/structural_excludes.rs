@@ -3,7 +3,7 @@
 
 use super::helpers::reverse_dep_builder;
 use crate::{
-    HakariBuilder,
+    Hakari, HakariBuilder,
     internals::{OutputKey, OutputPlatform},
 };
 use fixtures::json::{
@@ -20,6 +20,14 @@ use guppy::{
     graph::{PackageGraph, cargo::BuildPlatform},
 };
 use std::collections::BTreeSet;
+
+fn section_ids<'g>(hakari: &Hakari<'g>, output_key: OutputKey) -> BTreeSet<&'g PackageId> {
+    hakari
+        .output_map
+        .range_by(|key| key.0.cmp(&output_key))
+        .map(|dependency| dependency.package.id())
+        .collect()
+}
 
 #[test]
 fn fixpoint_never_adds_workspace_packages() {
@@ -50,7 +58,7 @@ fn fixpoint_never_adds_workspace_packages() {
         platform: OutputPlatform::Always,
         build_platform: BuildPlatform::Target,
     };
-    let output_ids: BTreeSet<&PackageId> = hakari.output_map[&target_key].keys().copied().collect();
+    let output_ids = section_ids(&hakari, target_key);
     for bridge_id in [
         METADATA_HAKARI_REVERSE_DEP_VIA_MEMBER_DEV,
         METADATA_HAKARI_REVERSE_DEP_VIA_MEMBER_UNLINKED,
@@ -75,15 +83,14 @@ fn fixpoint_never_adds_workspace_packages() {
         );
     }
 
-    for (output_key, inner_map) in &hakari.output_map {
-        for (package, _) in inner_map.values() {
-            assert!(
-                !package.in_workspace(),
-                "the output map only has third-party packages, but {} \
-                 is a workspace member (output key: {output_key:?})",
-                package.name()
-            );
-        }
+    for dependency in &hakari.output_map {
+        assert!(
+            !dependency.package.in_workspace(),
+            "the output map only has third-party packages, but {} \
+             is a workspace member (output key: {:?})",
+            dependency.package.name(),
+            dependency.output_key,
+        );
     }
 }
 
@@ -158,7 +165,11 @@ fn hakari_reverse_deps_not_unified() {
         platform: OutputPlatform::Always,
         build_platform: BuildPlatform::Host,
     };
-    let output_keys: BTreeSet<OutputKey> = hakari.output_map.keys().copied().collect();
+    let output_keys: BTreeSet<OutputKey> = hakari
+        .output_map
+        .iter()
+        .map(|dependency| dependency.output_key)
+        .collect();
     assert_eq!(
         output_keys,
         [target_key, host_key].into_iter().collect(),
@@ -167,8 +178,7 @@ fn hakari_reverse_deps_not_unified() {
          entry is replicated under the always/host key alongside always/target"
     );
     for key in [target_key, host_key] {
-        let map = &hakari.output_map[&key];
-        let output_ids: BTreeSet<&PackageId> = map.keys().copied().collect();
+        let output_ids = section_ids(&hakari, key);
         let expected_ids: BTreeSet<&PackageId> = [&leaf_id].into_iter().collect();
         assert_eq!(
             output_ids, expected_ids,
@@ -176,7 +186,11 @@ fn hakari_reverse_deps_not_unified() {
              members, and every other third-party package would form a cycle"
         );
         assert_eq!(
-            map[&leaf_id].1,
+            hakari
+                .output_map
+                .get(&(key, &leaf_id))
+                .expect("leaf is in the output map")
+                .features,
             ["feat1", "feat2"].into_iter().collect::<BTreeSet<_>>(),
             "[{key:?}] leaf features unified"
         );
@@ -239,8 +253,7 @@ fn assert_unmanaged_members_unified(builder: HakariBuilder<'_>, scenario: &str) 
         platform: OutputPlatform::Always,
         build_platform: BuildPlatform::Target,
     };
-    let target_map = &hakari.output_map[&target_key];
-    let output_ids: BTreeSet<&PackageId> = target_map.keys().copied().collect();
+    let output_ids = section_ids(&hakari, target_key);
     let expected_ids: BTreeSet<&PackageId> =
         [&leaf_id, &via_member_dev_id, &via_member_unlinked_id]
             .into_iter()

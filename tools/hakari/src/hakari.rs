@@ -928,15 +928,42 @@ impl<'g> Hakari<'g> {
 
 /// The map used by Hakari to generate output TOML.
 ///
-/// This is a two-level `BTreeMap`, where:
-/// * the top-level keys are [`OutputKey`](OutputKey) instances.
-/// * the inner map is keyed by dependency [`PackageId`](PackageId) instances, and the values are
-///   the corresponding [`PackageMetadata`](PackageMetadata) for this dependency, and the set of
-///   features enabled for this package.
+/// There is one [`OutputDependency`] for each line in the output. The key is
+/// `(output_key, package_id)`, and the map is ordered by it. Use
+/// [`IdOrdMap::range_by`](iddqd::IdOrdMap::range_by) to look up a section, and
+/// [`IdOrdMap::chunk_by_key`](iddqd::IdOrdMap::chunk_by_key) to visit each
+/// section in turn.
 ///
 /// This is an alias for the type of [`Hakari::output_map`](Hakari::output_map).
-pub type OutputMap<'g> =
-    BTreeMap<OutputKey, BTreeMap<&'g PackageId, (PackageMetadata<'g>, BTreeSet<&'g str>)>>;
+pub type OutputMap<'g> = IdOrdMap<OutputDependency<'g>>;
+
+/// A dependency listed in the output.
+///
+/// Part of an [`OutputMap`].
+#[derive(Clone, Debug)]
+pub struct OutputDependency<'g> {
+    /// The section that this dependency is listed in.
+    pub output_key: OutputKey,
+
+    /// The dependency.
+    pub package: PackageMetadata<'g>,
+
+    /// The features listed for this dependency.
+    pub features: BTreeSet<&'g str>,
+}
+
+impl<'g> IdOrdItem for OutputDependency<'g> {
+    type Key<'a>
+        = (OutputKey, &'a PackageId)
+    where
+        Self: 'a;
+
+    fn key(&self) -> Self::Key<'_> {
+        (self.output_key, self.package.id())
+    }
+
+    id_upcast!();
+}
 
 /// The map of all build results computed by Hakari.
 ///
@@ -1459,8 +1486,9 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
             return true;
         }
         let output_key = self.output_key(input, build_platform);
-        self.get(output_key, package_id)
-            .is_some_and(|(_, output_features)| features.is_subset(output_features))
+        self.output_map
+            .get(&(output_key, package_id))
+            .is_some_and(|dependency| features.is_subset(&dependency.features))
     }
 
     fn output_key(&self, input: InputPlatform, build_platform: BuildPlatform) -> OutputKey {
@@ -1470,15 +1498,9 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
         }
     }
 
-    fn get(
-        &self,
-        output_key: OutputKey,
-        package_id: &'g PackageId,
-    ) -> Option<&(PackageMetadata<'g>, BTreeSet<&'g str>)> {
-        match self.output_map.get(&output_key) {
-            Some(inner_map) => inner_map.get(package_id),
-            None => None,
-        }
+    /// Returns the dependencies listed so far in a section.
+    fn section(&self, output_key: OutputKey) -> id_ord_map::Range<'_, OutputDependency<'g>> {
+        self.output_map.range_by(|key| key.0.cmp(&output_key))
     }
 
     /// Adds the features that need to be unified to the output.
@@ -1562,15 +1584,17 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
         let features = builds
             .iter()
             .flat_map(|build| build.features.iter().copied());
-        let map = self.output_map.entry(output_key).or_default();
-        let graph = self.builder.graph();
-        let (_, inner) = map.entry(package_id).or_insert_with(|| {
-            (
-                graph.metadata(package_id).expect("valid package ID"),
-                BTreeSet::new(),
-            )
-        });
-        inner.extend(features);
+        match self.output_map.entry((output_key, package_id)) {
+            Entry::Occupied(mut entry) => entry.get_mut().features.extend(features),
+            Entry::Vacant(entry) => {
+                let graph = self.builder.graph();
+                entry.insert_ref(OutputDependency {
+                    output_key,
+                    package: graph.metadata(package_id).expect("valid package ID"),
+                    features: features.collect(),
+                });
+            }
+        }
     }
 
     /// Returns a build for `InputPlatform::Always`, and one for each input
@@ -1597,7 +1621,7 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
     /// miss a line that's needed, or add one that isn't.
     fn builds_to_simulate(&self) -> impl Iterator<Item = SimulatedBuild<'g>> {
         let features_only = if resolver_ignores_platforms(self.builder.resolver) {
-            self.listed_features(self.output_map.keys().copied())
+            self.listed_features(&self.output_map)
         } else {
             self.builder.graph.feature_graph().resolve_none()
         };
@@ -1613,11 +1637,13 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
             let features = BuildPlatform::VALUES
                 .iter()
                 .map(|&build_platform| {
-                    let output_keys = sections.iter().map(|&platform| OutputKey {
-                        platform,
-                        build_platform,
+                    let dependencies = sections.iter().flat_map(|&platform| {
+                        self.section(OutputKey {
+                            platform,
+                            build_platform,
+                        })
                     });
-                    (build_platform, self.listed_features(output_keys))
+                    (build_platform, self.listed_features(dependencies))
                 })
                 .collect();
             SimulatedBuild {
@@ -1628,16 +1654,27 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
         })
     }
 
-    /// Returns the features listed so far in the `output_keys` sections,
-    /// leaving out the packages in `final_excludes`.
-    fn listed_features(&self, output_keys: impl IntoIterator<Item = OutputKey>) -> FeatureSet<'g> {
-        let feature_ids = output_keys
+    /// Returns the features listed for `dependencies`, leaving out the packages
+    /// in `final_excludes`.
+    fn listed_features<'a>(
+        &self,
+        dependencies: impl IntoIterator<Item = &'a OutputDependency<'g>>,
+    ) -> FeatureSet<'g>
+    where
+        'g: 'a,
+    {
+        let feature_ids = dependencies
             .into_iter()
-            .filter_map(|output_key| self.output_map.get(&output_key))
-            .flatten()
-            .filter(|(package_id, _)| !self.builder.final_excludes.contains(*package_id))
-            .flat_map(|(&package_id, (_, features))| {
-                features
+            .filter(|dependency| {
+                !self
+                    .builder
+                    .final_excludes
+                    .contains(dependency.package.id())
+            })
+            .flat_map(|dependency| {
+                let package_id = dependency.package.id();
+                dependency
+                    .features
                     .iter()
                     .map(move |&feature| FeatureId::new(package_id, FeatureLabel::Named(feature)))
             });
@@ -1649,82 +1686,67 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
     }
 
     fn finish(mut self) -> OutputMap<'g> {
-        // Remove all features that are already unified in the "always" set.
+        let builder = self.builder;
+
+        // Remove all features that are already unified in the "always" set. Treat the host and
+        // target sections as separate.
         for &build_platform in BuildPlatform::VALUES {
             let always_key = OutputKey {
                 platform: OutputPlatform::Always,
                 build_platform,
             };
-
-            // Temporarily remove the set to avoid &mut issues.
-            let mut always_map = match self.output_map.remove(&always_key) {
-                Some(always_map) => always_map,
-                None => {
-                    // No features unified for the always set.
-                    continue;
-                }
-            };
-
-            if self.builder.dep_format_version >= DepFormatVersion::V3 {
-                let section_platforms = SectionPlatforms::new(always_key, self.builder);
-                Self::filter_root_features(
-                    &mut always_map,
-                    &section_platforms,
-                    self.builder.output_single_feature,
-                );
+            if self.section(always_key).next().is_none() {
+                // No features unified for the always set.
+                continue;
             }
 
-            for (key, inner_map) in &mut self.output_map {
-                // Treat the host and target maps as separate.
-                if key.build_platform != build_platform {
-                    continue;
-                }
-                if self.builder.dep_format_version >= DepFormatVersion::V3 {
-                    let section_platforms = SectionPlatforms::new(*key, self.builder);
-                    Self::filter_root_features(
-                        inner_map,
-                        &section_platforms,
-                        self.builder.output_single_feature,
-                    );
-                }
-
-                for (package_id, (_always_package, always_features)) in &always_map {
-                    let (package, remaining_features) = {
-                        let (package, features) = match inner_map.get(package_id) {
-                            Some(v) => v,
-                            None => {
-                                // The package ID isn't present in the platform-specific map --
-                                // nothing to be done.
-                                continue;
-                            }
-                        };
-                        (*package, features - always_features)
-                    };
-                    if remaining_features.is_empty() {
-                        // No features left.
-                        inner_map.remove(package_id);
-                    } else {
-                        inner_map.insert(package_id, (package, remaining_features));
+            if builder.dep_format_version >= DepFormatVersion::V3 {
+                let mut section_platforms = BTreeMap::new();
+                self.output_map.retain(|mut dependency| {
+                    let key = dependency.output_key;
+                    if key.build_platform != build_platform {
+                        return true;
                     }
-                }
+                    Self::filter_root_features(
+                        &mut dependency,
+                        section_platforms
+                            .entry(key)
+                            .or_insert_with(|| SectionPlatforms::new(key, builder)),
+                        builder.output_single_feature,
+                    )
+                });
             }
 
-            // Put always_map back into the output map.
-            self.output_map.insert(always_key, always_map);
+            let always_features: BTreeMap<_, _> = self
+                .section(always_key)
+                .map(|dependency| (dependency.package.id(), dependency.features.clone()))
+                .collect();
+            self.output_map.retain(|mut dependency| {
+                let key = dependency.output_key;
+                if key == always_key || key.build_platform != build_platform {
+                    return true;
+                }
+                let Some(always_features) = always_features.get(dependency.package.id()) else {
+                    // The package ID isn't present in the always set -- nothing to be done.
+                    return true;
+                };
+                dependency.features = &dependency.features - always_features;
+                !dependency.features.is_empty()
+            });
         }
 
-        // Remove final-excludes, and get rid of any maps that are empty.
-        self.output_map.retain(|_, inner_map| {
-            for package_id in &self.builder.final_excludes {
-                inner_map.remove(package_id);
-            }
-            !inner_map.is_empty()
+        // Remove final-excludes.
+        self.output_map.retain(|dependency| {
+            !self
+                .builder
+                .final_excludes
+                .contains(dependency.package.id())
         });
 
         self.output_map
     }
 
-    /// Removes all features from the map that aren't at the root of the provided feature graph.
+    /// Removes all features that aren't at the root of the provided feature graph.
     ///
     /// Many crates have a notion of public and private features. Private features are not
     /// intended to be used by consumers of the crate, and are only used by the crate itself.
@@ -1733,34 +1755,39 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
     ///
     /// Internal feature dependencies can be platform-specific, so a feature is only removed if the
     /// remaining features turn it on for every platform in `section_platforms`.
+    ///
+    /// Returns false if the dependency should be removed from the output.
     fn filter_root_features(
-        inner_map: &mut BTreeMap<&'g PackageId, (PackageMetadata<'g>, BTreeSet<&'g str>)>,
+        dependency: &mut OutputDependency<'g>,
         section_platforms: &SectionPlatforms,
         output_single_feature: bool,
-    ) {
-        inner_map.retain(|_, (package, features)| {
-            // `root_features` doesn't look at platforms. A feature that isn't a
-            // root feature might only be turned on for some platforms, so only
-            // remove it if the other features turn it on for all of them.
-            let root_features = Self::root_features(package, features);
-            let mut kept = features.clone();
-            for &feature in features.difference(&root_features) {
-                kept.remove(feature);
-                if !section_platforms.turned_on_everywhere(package, &kept, feature) {
-                    kept.insert(feature);
-                }
+    ) -> bool {
+        let OutputDependency {
+            output_key: _,
+            package,
+            features,
+        } = dependency;
+        // `root_features` doesn't look at platforms. A feature that isn't a
+        // root feature might only be turned on for some platforms, so only
+        // remove it if the other features turn it on for all of them.
+        let root_features = Self::root_features(package, features);
+        let mut kept = features.clone();
+        for &feature in features.difference(&root_features) {
+            kept.remove(feature);
+            if !section_platforms.turned_on_everywhere(package, &kept, feature) {
+                kept.insert(feature);
             }
+        }
 
-            if kept.is_empty() {
-                // No features -- remove it from the map if output_single_feature is false. If
-                // it's true, then we might be tracking a feature set that was originally provided
-                // as empty to us.
-                output_single_feature && features.is_empty()
-            } else {
-                *features = kept;
-                true
-            }
-        });
+        if kept.is_empty() {
+            // No features -- remove it from the map if output_single_feature is false. If
+            // it's true, then we might be tracking a feature set that was originally provided
+            // as empty to us.
+            output_single_feature && features.is_empty()
+        } else {
+            *features = kept;
+            true
+        }
     }
 
     fn root_features(
@@ -2149,9 +2176,20 @@ mod proptests {
                         features.extend(added);
                     }
 
-                    let mut inner_map = BTreeMap::from([(package.id(), (package, features.clone()))]);
-                    OutputMapBuild::filter_root_features(&mut inner_map, &section_platforms, false);
-                    let (_, filtered) = &inner_map[package.id()];
+                    let mut dependency = OutputDependency {
+                        output_key,
+                        package,
+                        features: features.clone(),
+                    };
+                    assert!(
+                        OutputMapBuild::filter_root_features(
+                            &mut dependency,
+                            &section_platforms,
+                            false,
+                        ),
+                        "a dependency with features stays in the output"
+                    );
+                    let filtered = &dependency.features;
 
                     let same_features = |candidate: &BTreeSet<&str>| {
                         platform_specs

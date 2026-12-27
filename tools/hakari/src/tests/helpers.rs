@@ -289,22 +289,20 @@ impl<'a> OutputSection<'a> {
     pub(super) fn all(hakari: &'a Hakari<'_>) -> Vec<Self> {
         hakari
             .output_map
-            .iter()
-            .map(|(key, packages)| {
-                let triple = match key.platform {
+            .chunk_by_key(|dependency| dependency.output_key)
+            .map(|(output_key, section)| {
+                let triple = match output_key.platform {
                     OutputPlatform::Always => None,
                     OutputPlatform::Platform(idx) => {
                         Some(hakari.output_triple(idx).expect("index is valid"))
                     }
                 };
-                let packages = packages
-                    .values()
-                    .map(|(package, features)| (package.name(), features.clone()))
-                    .collect();
                 Self {
                     triple,
-                    build_platform: key.build_platform,
-                    packages,
+                    build_platform: output_key.build_platform,
+                    packages: section
+                        .map(|dependency| (dependency.package.name(), dependency.features.clone()))
+                        .collect(),
                 }
             })
             .collect()
