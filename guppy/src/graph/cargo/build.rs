@@ -9,7 +9,9 @@ use crate::{
             BuildPlatform, CargoIntermediateSet, CargoLinkContext, CargoLinkVisitor, CargoOptions,
             CargoResolverVersion, CargoSet, CargoSetInputs, InitialsPlatform,
         },
-        feature::{ConditionalLink, FeatureLabel, FeatureQuery, FeatureSet, StandardFeatures},
+        feature::{
+            ConditionalLink, FeatureLabel, FeatureNode, FeatureQuery, FeatureSet, StandardFeatures,
+        },
     },
     platform::EnabledTernary,
     sorted_set::SortedSet,
@@ -184,16 +186,18 @@ impl<'g> CargoSetBuildState<'g> {
                     return false;
                 }
 
-                feature_set
-                    .contains((from.id(), FeatureLabel::OptionalDependency(&named.dep_name)))
-                    .unwrap_or_else(|_| {
+                let feature_idx = from
+                    .get_feature_idx(FeatureLabel::OptionalDependency(&named.dep_name))
+                    .unwrap_or_else(|| {
                         panic!(
                             "for {} -> {}, optional dep '{}' should have a dep: feature",
                             from.id(),
                             to.id(),
                             named.dep_name
                         )
-                    })
+                    });
+                let feature_node = FeatureNode::new(from.package_ix(), feature_idx);
+                feature_set.contains_ix(graph.feature_ix_for_node(&feature_node))
             })
         };
 
