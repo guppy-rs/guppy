@@ -10,15 +10,29 @@ use guppy::{
     PackageId,
     graph::{
         DependencyDirection, PackageGraph, PackageMetadata, PackageSet,
-        feature::{FeatureGraph, FeatureId, FeatureSet},
+        cargo::{CargoOptions, CargoResolverVersion},
+        feature::{FeatureGraph, FeatureId, FeatureSet, StandardFeatures},
     },
+    platform::{Platform, TargetFeatures},
 };
+use hakari::HakariBuilder;
 use proptest::{collection::vec, prelude::*, sample::select};
 use proptest_ext::ValueGenerator;
 use std::{collections::HashMap, hint::black_box, time::Instant};
 
 pub fn construct_benchmarks(c: &mut Criterion) {
     c.bench_function("make_package_graph", |b| b.iter(make_package_graph));
+
+    let package_graph = make_package_graph();
+    c.bench_function("make_feature_graph", |b| {
+        b.iter_batched_ref(
+            || package_graph.clone(),
+            |package_graph| {
+                black_box(package_graph.feature_graph());
+            },
+            BatchSize::LargeInput,
+        )
+    });
 }
 
 pub fn query_benchmarks(c: &mut Criterion) {
@@ -182,6 +196,61 @@ pub fn set_benchmarks(c: &mut Criterion) {
         });
     }
     group.finish();
+}
+
+// Benchmarks for simulating Cargo builds.
+pub fn cargo_benchmarks(c: &mut Criterion) {
+    let package_graph = make_package_graph();
+    // Build the feature graph up front so that the benchmarks don't include it.
+    package_graph.feature_graph();
+
+    let mut group = c.benchmark_group("cargo_set");
+    for (name, resolver) in [
+        ("v1", CargoResolverVersion::V1),
+        ("v2", CargoResolverVersion::V2),
+    ] {
+        let mut cargo_options = CargoOptions::new();
+        cargo_options.set_resolver(resolver);
+        group.bench_function(format!("{name}/each_workspace_member"), |b| {
+            b.iter(|| {
+                for package in package_graph.workspace().iter() {
+                    let cargo_set = package
+                        .to_feature_set(StandardFeatures::Default)
+                        .into_cargo_set(&cargo_options)
+                        .expect("cargo options are valid");
+                    black_box(cargo_set);
+                }
+            })
+        });
+    }
+    group.finish();
+
+    // This runs in parallel. Set RAYON_NUM_THREADS to control the number of
+    // threads.
+    let mut group = c.benchmark_group("hakari");
+    group.sample_size(20);
+    group.bench_function("compute", |b| {
+        b.iter_batched(
+            || make_hakari_builder(&package_graph),
+            |builder| builder.compute(),
+            BatchSize::LargeInput,
+        )
+    });
+    group.finish();
+}
+
+fn make_hakari_builder(graph: &PackageGraph) -> HakariBuilder<'_> {
+    let mut builder = HakariBuilder::new(graph, None).expect("no hakari package is specified");
+    let platforms = [
+        "x86_64-unknown-linux-gnu",
+        "aarch64-apple-darwin",
+        "x86_64-pc-windows-msvc",
+    ]
+    .map(|triple| Platform::new(triple, TargetFeatures::Unknown).expect("known triple"));
+    builder
+        .set_platforms(platforms)
+        .expect("platforms are valid");
+    builder
 }
 
 /// The number of sets in each batch.
@@ -363,6 +432,7 @@ criterion_group!(
     benches,
     construct_benchmarks,
     query_benchmarks,
-    set_benchmarks
+    set_benchmarks,
+    cargo_benchmarks
 );
 criterion_main!(benches);
