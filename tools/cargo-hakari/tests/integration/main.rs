@@ -4,3 +4,5 @@
 mod error_output;
 mod helpers;
 mod platforms;
+#[cfg(unix)]
+mod publish;
