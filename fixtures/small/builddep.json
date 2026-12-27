@@ -47,6 +47,144 @@
             "rust_version": null
         },
         {
+            "name": "dash-both",
+            "version": "0.1.0",
+            "id": "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/dash-both#0.1.0",
+            "license": null,
+            "license_file": null,
+            "description": null,
+            "source": null,
+            "dependencies": [],
+            "targets": [
+                {
+                    "kind": [
+                        "lib"
+                    ],
+                    "crate_types": [
+                        "lib"
+                    ],
+                    "name": "dash_both",
+                    "src_path": "/home/fakeuser/dev/tmp/test-workspaces/builddep/dash-both/src/lib.rs",
+                    "edition": "2018",
+                    "doc": true,
+                    "doctest": true,
+                    "test": true
+                }
+            ],
+            "features": {
+                "alloc": [],
+                "std": [
+                    "alloc"
+                ]
+            },
+            "manifest_path": "/home/fakeuser/dev/tmp/test-workspaces/builddep/dash-both/Cargo.toml",
+            "metadata": null,
+            "publish": null,
+            "authors": [],
+            "categories": [],
+            "keywords": [],
+            "readme": null,
+            "repository": null,
+            "homepage": null,
+            "documentation": null,
+            "edition": "2018",
+            "links": null,
+            "default_run": null,
+            "rust_version": null
+        },
+        {
+            "name": "dash-opt",
+            "version": "0.1.0",
+            "id": "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/dash-opt#0.1.0",
+            "license": null,
+            "license_file": null,
+            "description": null,
+            "source": null,
+            "dependencies": [],
+            "targets": [
+                {
+                    "kind": [
+                        "lib"
+                    ],
+                    "crate_types": [
+                        "lib"
+                    ],
+                    "name": "dash_opt",
+                    "src_path": "/home/fakeuser/dev/tmp/test-workspaces/builddep/dash-opt/src/lib.rs",
+                    "edition": "2018",
+                    "doc": true,
+                    "doctest": true,
+                    "test": true
+                }
+            ],
+            "features": {
+                "alloc": [],
+                "std": [
+                    "alloc"
+                ]
+            },
+            "manifest_path": "/home/fakeuser/dev/tmp/test-workspaces/builddep/dash-opt/Cargo.toml",
+            "metadata": null,
+            "publish": null,
+            "authors": [],
+            "categories": [],
+            "keywords": [],
+            "readme": null,
+            "repository": null,
+            "homepage": null,
+            "documentation": null,
+            "edition": "2018",
+            "links": null,
+            "default_run": null,
+            "rust_version": null
+        },
+        {
+            "name": "dash-req",
+            "version": "0.1.0",
+            "id": "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/dash-req#0.1.0",
+            "license": null,
+            "license_file": null,
+            "description": null,
+            "source": null,
+            "dependencies": [],
+            "targets": [
+                {
+                    "kind": [
+                        "lib"
+                    ],
+                    "crate_types": [
+                        "lib"
+                    ],
+                    "name": "dash_req",
+                    "src_path": "/home/fakeuser/dev/tmp/test-workspaces/builddep/dash-req/src/lib.rs",
+                    "edition": "2018",
+                    "doc": true,
+                    "doctest": true,
+                    "test": true
+                }
+            ],
+            "features": {
+                "alloc": [],
+                "std": [
+                    "alloc"
+                ]
+            },
+            "manifest_path": "/home/fakeuser/dev/tmp/test-workspaces/builddep/dash-req/Cargo.toml",
+            "metadata": null,
+            "publish": null,
+            "authors": [],
+            "categories": [],
+            "keywords": [],
+            "readme": null,
+            "repository": null,
+            "homepage": null,
+            "documentation": null,
+            "edition": "2018",
+            "links": null,
+            "default_run": null,
+            "rust_version": null
+        },
+        {
             "name": "devdep",
             "version": "0.1.0",
             "id": "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/devdep#0.1.0",
@@ -161,6 +299,45 @@
             "source": null,
             "dependencies": [
                 {
+                    "name": "dash-both",
+                    "source": null,
+                    "req": "*",
+                    "kind": null,
+                    "rename": null,
+                    "optional": false,
+                    "uses_default_features": true,
+                    "features": [],
+                    "target": null,
+                    "registry": null,
+                    "path": "/home/fakeuser/dev/tmp/test-workspaces/builddep/dash-both"
+                },
+                {
+                    "name": "dash-opt",
+                    "source": null,
+                    "req": "*",
+                    "kind": null,
+                    "rename": null,
+                    "optional": true,
+                    "uses_default_features": true,
+                    "features": [],
+                    "target": null,
+                    "registry": null,
+                    "path": "/home/fakeuser/dev/tmp/test-workspaces/builddep/dash-opt"
+                },
+                {
+                    "name": "dash-req",
+                    "source": null,
+                    "req": "*",
+                    "kind": null,
+                    "rename": null,
+                    "optional": false,
+                    "uses_default_features": true,
+                    "features": [],
+                    "target": null,
+                    "registry": null,
+                    "path": "/home/fakeuser/dev/tmp/test-workspaces/builddep/dash-req"
+                },
+                {
                     "name": "devdep",
                     "source": null,
                     "req": "*",
@@ -237,6 +414,51 @@
                     "target": null,
                     "registry": null,
                     "path": "/home/fakeuser/dev/tmp/test-workspaces/builddep/builddep"
+                },
+                {
+                    "name": "dash-both",
+                    "source": null,
+                    "req": "*",
+                    "kind": "build",
+                    "rename": "dash_both",
+                    "optional": false,
+                    "uses_default_features": true,
+                    "features": [
+                        "alloc"
+                    ],
+                    "target": null,
+                    "registry": null,
+                    "path": "/home/fakeuser/dev/tmp/test-workspaces/builddep/dash-both"
+                },
+                {
+                    "name": "dash-opt",
+                    "source": null,
+                    "req": "*",
+                    "kind": "build",
+                    "rename": "dash_opt",
+                    "optional": true,
+                    "uses_default_features": true,
+                    "features": [
+                        "alloc"
+                    ],
+                    "target": null,
+                    "registry": null,
+                    "path": "/home/fakeuser/dev/tmp/test-workspaces/builddep/dash-opt"
+                },
+                {
+                    "name": "dash-req",
+                    "source": null,
+                    "req": "*",
+                    "kind": "build",
+                    "rename": "dash_req",
+                    "optional": true,
+                    "uses_default_features": true,
+                    "features": [
+                        "alloc"
+                    ],
+                    "target": null,
+                    "registry": null,
+                    "path": "/home/fakeuser/dev/tmp/test-workspaces/builddep/dash-req"
                 },
                 {
                     "name": "hostuser",
@@ -390,6 +612,50 @@
                 "builddep": [],
                 "builddep-slash": [
                     "builddep/std"
+                ],
+                "dash-both-slash": [
+                    "dash-both/std"
+                ],
+                "dash-both-underscore-slash": [
+                    "dash_both/std"
+                ],
+                "dash-opt-both-slash": [
+                    "dash-opt/std",
+                    "dash_opt/std"
+                ],
+                "dash-opt-colon": [
+                    "dep:dash-opt"
+                ],
+                "dash-opt-slash": [
+                    "dash-opt/std"
+                ],
+                "dash-opt-slash-and-weak": [
+                    "dash-opt/std",
+                    "dash_opt?/std"
+                ],
+                "dash-opt-underscore-colon": [
+                    "dep:dash_opt"
+                ],
+                "dash-opt-underscore-slash": [
+                    "dash_opt/std"
+                ],
+                "dash-opt-underscore-weak": [
+                    "dash_opt?/std"
+                ],
+                "dash-opt-weak": [
+                    "dash-opt?/std"
+                ],
+                "dash-req-colon": [
+                    "dep:dash_req"
+                ],
+                "dash-req-slash": [
+                    "dash-req/std"
+                ],
+                "dash-req-underscore-slash": [
+                    "dash_req/std"
+                ],
+                "dash-req-underscore-weak": [
+                    "dash_req?/std"
                 ],
                 "dep-colon": [
                     "dep:optbuilddep"
@@ -788,6 +1054,9 @@
     ],
     "workspace_members": [
         "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/main#0.1.0",
+        "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/dash-both#0.1.0",
+        "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/dash-opt#0.1.0",
+        "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/dash-req#0.1.0",
         "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/devdep#0.1.0",
         "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/normaldep#0.1.0",
         "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/reqbuilddep#0.1.0",
@@ -801,6 +1070,9 @@
     ],
     "workspace_default_members": [
         "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/main#0.1.0",
+        "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/dash-both#0.1.0",
+        "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/dash-opt#0.1.0",
+        "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/dash-req#0.1.0",
         "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/devdep#0.1.0",
         "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/normaldep#0.1.0",
         "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/reqbuilddep#0.1.0",
@@ -816,6 +1088,33 @@
         "nodes": [
             {
                 "id": "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/builddep#0.1.0",
+                "dependencies": [],
+                "deps": [],
+                "features": [
+                    "alloc",
+                    "std"
+                ]
+            },
+            {
+                "id": "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/dash-both#0.1.0",
+                "dependencies": [],
+                "deps": [],
+                "features": [
+                    "alloc",
+                    "std"
+                ]
+            },
+            {
+                "id": "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/dash-opt#0.1.0",
+                "dependencies": [],
+                "deps": [],
+                "features": [
+                    "alloc",
+                    "std"
+                ]
+            },
+            {
+                "id": "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/dash-req#0.1.0",
                 "dependencies": [],
                 "deps": [],
                 "features": [
@@ -857,6 +1156,9 @@
                 "id": "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/main#0.1.0",
                 "dependencies": [
                     "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/builddep#0.1.0",
+                    "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/dash-both#0.1.0",
+                    "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/dash-opt#0.1.0",
+                    "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/dash-req#0.1.0",
                     "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/devdep#0.1.0",
                     "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/hostuser#0.1.0",
                     "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/normaldep#0.1.0",
@@ -872,6 +1174,48 @@
                         "name": "builddep",
                         "pkg": "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/builddep#0.1.0",
                         "dep_kinds": [
+                            {
+                                "kind": "build",
+                                "target": null
+                            }
+                        ]
+                    },
+                    {
+                        "name": "dash_both",
+                        "pkg": "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/dash-both#0.1.0",
+                        "dep_kinds": [
+                            {
+                                "kind": null,
+                                "target": null
+                            },
+                            {
+                                "kind": "build",
+                                "target": null
+                            }
+                        ]
+                    },
+                    {
+                        "name": "dash_opt",
+                        "pkg": "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/dash-opt#0.1.0",
+                        "dep_kinds": [
+                            {
+                                "kind": null,
+                                "target": null
+                            },
+                            {
+                                "kind": "build",
+                                "target": null
+                            }
+                        ]
+                    },
+                    {
+                        "name": "dash_req",
+                        "pkg": "path+file:///home/fakeuser/dev/tmp/test-workspaces/builddep/dash-req#0.1.0",
+                        "dep_kinds": [
+                            {
+                                "kind": null,
+                                "target": null
+                            },
                             {
                                 "kind": "build",
                                 "target": null
@@ -992,6 +1336,20 @@
                 "features": [
                     "builddep",
                     "builddep-slash",
+                    "dash-both-slash",
+                    "dash-both-underscore-slash",
+                    "dash-opt-both-slash",
+                    "dash-opt-colon",
+                    "dash-opt-slash",
+                    "dash-opt-slash-and-weak",
+                    "dash-opt-underscore-colon",
+                    "dash-opt-underscore-slash",
+                    "dash-opt-underscore-weak",
+                    "dash-opt-weak",
+                    "dash-req-colon",
+                    "dash-req-slash",
+                    "dash-req-underscore-slash",
+                    "dash-req-underscore-weak",
                     "dep-colon",
                     "devdep",
                     "devdep-weak",

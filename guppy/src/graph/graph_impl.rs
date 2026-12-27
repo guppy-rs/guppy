@@ -1950,6 +1950,10 @@ impl<'g> PackageLink<'g> {
     // Helper methods
     // ---
 
+    pub(super) fn by_dep_name(&self) -> &'g [NamedLinkReqs] {
+        self.inner.reqs.by_dep_name()
+    }
+
     /// Returns the edge index.
     #[allow(dead_code)]
     pub(super) fn edge_ix(&self) -> EdgeIndex<PackageIx> {

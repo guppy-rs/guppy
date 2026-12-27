@@ -4,8 +4,8 @@
 use crate::{
     errors::{FeatureBuildStage, FeatureGraphWarning},
     graph::{
-        DepRequiredOrOptional, DependencyReq, FeatureIndexInPackage, FeatureIx, NamedFeatureDep,
-        PackageGraph, PackageIx, PackageLink, PackageMetadata,
+        DepRequiredOrOptional, DependencyReqImpl, FeatureIndexInPackage, FeatureIx,
+        NamedFeatureDep, NamedLinkReqs, PackageGraph, PackageIx, PackageLink, PackageMetadata,
         feature::{
             ConditionalLinkImpl, EnabledLink, FeatureEdge, FeatureGraphImpl, FeatureLabel,
             FeatureMetadataImpl, FeatureNode, LinkDeclarations, PackageEdgeIxs, SlashForm,
@@ -18,7 +18,7 @@ use ahash::AHashMap;
 use cargo_metadata::DependencyKind;
 use petgraph::{prelude::*, visit::IntoEdgeReferences};
 use smallvec::SmallVec;
-use std::{iter, sync::OnceLock};
+use std::sync::OnceLock;
 
 pub(super) type FeaturePetgraph = Graph<FeatureNode, FeatureEdge, Directed, FeatureIx>;
 pub(super) type FeatureEdgeReference<'g> = <&'g FeaturePetgraph as IntoEdgeReferences>::EdgeRef;
@@ -72,12 +72,15 @@ impl FeatureGraphBuildState {
         // A dependency name can map to more than one link in a few different
         // scenarios. See guppy/tests/graph-tests/dep_name_collision.rs for more
         // information, including examples.
-        let mut dep_name_to_links: AHashMap<&str, SmallVec<[PackageLink<'_>; 1]>> = AHashMap::new();
+        let mut dep_name_to_links: AHashMap<&str, SmallVec<[NamedPackageLink<'_>; 1]>> =
+            AHashMap::new();
         for link in metadata.direct_links() {
-            dep_name_to_links
-                .entry(link.dep_name())
-                .or_default()
-                .push(link);
+            for named in link.by_dep_name() {
+                dep_name_to_links
+                    .entry(&named.dep_name)
+                    .or_default()
+                    .push(NamedPackageLink { link, named });
+            }
         }
 
         metadata
@@ -110,7 +113,7 @@ impl FeatureGraphBuildState {
         metadata: PackageMetadata<'_>,
         from_named_feature: &str,
         feature_dep: &NamedFeatureDep,
-        dep_name_to_links: &AHashMap<&str, SmallVec<[PackageLink<'_>; 1]>>,
+        dep_name_to_links: &AHashMap<&str, SmallVec<[NamedPackageLink<'_>; 1]>>,
     ) -> SmallVec<[(FeatureNode, FeatureEdge); 3]> {
         let from_label = FeatureLabel::Named(from_named_feature);
         let mut nodes_edges: SmallVec<[(FeatureNode, FeatureEdge); 3]> = SmallVec::new();
@@ -138,7 +141,7 @@ impl FeatureGraphBuildState {
                         if let Some(cross_node) = self.make_named_feature_node(
                             &metadata,
                             from_label,
-                            &link.to(),
+                            &link.link.to(),
                             FeatureLabel::Named(feature.as_ref()),
                             true,
                         ) {
@@ -178,8 +181,10 @@ impl FeatureGraphBuildState {
                             // Don't warn if this dep isn't optional.
                             false,
                         ) {
-                            nodes_edges
-                                .push((same_node, Self::make_same_package_slash_edge(&optional)));
+                            nodes_edges.push((
+                                same_node,
+                                Self::make_same_package_slash_edge(dep_name, &optional),
+                            ));
                         }
 
                         // Finally, (`main`, `a`) to (`main`, `dep`) -- if this
@@ -213,7 +218,7 @@ impl FeatureGraphBuildState {
                         {
                             nodes_edges.push((
                                 same_named_feature_node,
-                                Self::make_same_package_slash_edge(&optional),
+                                Self::make_same_package_slash_edge(dep_name, &optional),
                             ));
                         }
                     }
@@ -299,10 +304,11 @@ impl FeatureGraphBuildState {
     /// If any link for `dep` has an optional declaration and the reference is
     /// not weak, the edge (`from`, `a`) to (`from`, `dep`) is also a
     /// `NamedFeatureWithSlash` edge, created by `make_same_package_slash_edge`.
-    fn make_named_feature_cross_edge(link: &PackageLink<'_>, slash: SlashForm) -> FeatureEdge {
+    fn make_named_feature_cross_edge(link: &NamedPackageLink<'_>, slash: SlashForm) -> FeatureEdge {
         // This edge is enabled if the feature is enabled, which means the union of (required,
         // optional) build conditions.
         FeatureEdge::NamedFeatureWithSlash {
+            dep_name: link.named.dep_name.as_str().into(),
             link: Self::make_full_conditional_link_impl(link),
             slash,
         }
@@ -313,8 +319,9 @@ impl FeatureGraphBuildState {
     /// optional declarations of `dep`, so `optional` covers just those.
     /// (`optional` does cover the optional declarations across every link for
     /// the dependency name, though.)
-    fn make_same_package_slash_edge(optional: &EnabledLink) -> FeatureEdge {
+    fn make_same_package_slash_edge(dep_name: &str, optional: &EnabledLink) -> FeatureEdge {
         FeatureEdge::NamedFeatureWithSlash {
+            dep_name: dep_name.into(),
             link: optional.get().clone(),
             slash: SlashForm::Strong,
         }
@@ -329,7 +336,7 @@ impl FeatureGraphBuildState {
     fn make_weak_slash_impl(
         &mut self,
         metadata: &PackageMetadata<'_>,
-        link: &PackageLink<'_>,
+        link: &NamedPackageLink<'_>,
     ) -> SlashForm {
         let optional = EnabledLink::new(Self::make_optional_conditional_link_impl(link));
         let Some(optional) = optional else {
@@ -339,16 +346,16 @@ impl FeatureGraphBuildState {
         let required = EnabledLink::new(Self::make_conditional_link_impl(
             link,
             LinkDeclarations::Required,
-            |req| req.inner.required.build_if.clone(),
+            |req| req.required.build_if.clone(),
         ));
         let optional_dependency_ix = metadata
-            .get_feature_idx(FeatureLabel::OptionalDependency(link.dep_name()))
+            .get_feature_idx(FeatureLabel::OptionalDependency(&link.named.dep_name))
             .and_then(|idx| self.lookup_node(&FeatureNode::new(metadata.package_ix(), idx)))
             .unwrap_or_else(|| {
                 panic!(
                     "for package '{}', optional declarations of '{}' have a dep: feature node",
                     metadata.id(),
-                    link.dep_name(),
+                    link.named.dep_name,
                 )
             });
         SlashForm::Weak(Box::new(WeakSlashImpl {
@@ -358,20 +365,20 @@ impl FeatureGraphBuildState {
         }))
     }
 
-    fn make_optional_conditional_link_impl(link: &PackageLink<'_>) -> ConditionalLinkImpl {
+    fn make_optional_conditional_link_impl(link: &NamedPackageLink<'_>) -> ConditionalLinkImpl {
         Self::make_conditional_link_impl(link, LinkDeclarations::Optional, |req| {
-            req.inner.optional.build_if.clone()
+            req.optional.build_if.clone()
         })
     }
 
     // Creates a "full" conditional link, unifying requirements across all dependency lines.
     // This should not be used in add_dependency_edges below!
-    fn make_full_conditional_link_impl(link: &PackageLink<'_>) -> ConditionalLinkImpl {
+    fn make_full_conditional_link_impl(link: &NamedPackageLink<'_>) -> ConditionalLinkImpl {
         // This edge is enabled if the feature is enabled, which means the union of (required,
         // optional) build conditions.
         Self::make_conditional_link_impl(link, LinkDeclarations::Unsplit, |req| {
-            let mut required = req.inner.required.build_if.clone();
-            required.extend(&req.inner.optional.build_if);
+            let mut required = req.required.build_if.clone();
+            required.extend(&req.optional.build_if);
             required
         })
     }
@@ -380,8 +387,8 @@ impl FeatureGraphBuildState {
     ///
     /// `links` must be non-empty.
     fn make_merged_conditional_link_impl<'g>(
-        links: &[PackageLink<'g>],
-        make_link: impl Fn(&PackageLink<'g>) -> ConditionalLinkImpl,
+        links: &[NamedPackageLink<'g>],
+        make_link: impl Fn(&NamedPackageLink<'g>) -> ConditionalLinkImpl,
     ) -> ConditionalLinkImpl {
         links
             .iter()
@@ -390,17 +397,17 @@ impl FeatureGraphBuildState {
             .expect("links is non-empty")
     }
 
-    fn make_conditional_link_impl<'g>(
-        link: &PackageLink<'g>,
+    fn make_conditional_link_impl(
+        link: &NamedPackageLink<'_>,
         declarations: LinkDeclarations,
-        status: impl Fn(DependencyReq<'g>) -> PlatformStatusImpl,
+        status: impl Fn(&DependencyReqImpl) -> PlatformStatusImpl,
     ) -> ConditionalLinkImpl {
         ConditionalLinkImpl {
-            package_edge_ixs: PackageEdgeIxs::single(link.edge_ix()),
+            package_edge_ixs: PackageEdgeIxs::single(link.link.edge_ix()),
             declarations,
-            normal: status(link.normal()),
-            build: status(link.build()),
-            dev: status(link.dev()),
+            normal: status(&link.named.reqs.normal),
+            build: status(&link.named.reqs.build),
+            dev: status(&link.named.reqs.dev),
         }
     }
 
@@ -440,22 +447,30 @@ impl FeatureGraphBuildState {
         // * With '--features foo', `foo` will be both a normal and a build dependency, with
         //   features "a" and "b" in both instances.
         //
-        // This means that up to two separate edges have to be represented:
+        // This means that separate edges have to be represented. There is one
+        // required edge, and one optional edge for each dependency name:
+        //
         // * a 'required edge', which will be from the base node for 'from' to the feature nodes
         //   for each required feature in 'to'.
         // * an 'optional edge', which will be from the feature node (from, dep_name) to the
         //   feature nodes for each optional feature in 'to'. This edge is only added if at least
         //   one line is optional.
 
-        let unified_metadata = iter::once((DependencyKind::Normal, link.normal()))
-            .chain(iter::once((DependencyKind::Build, link.build())))
-            .chain(iter::once((DependencyKind::Development, link.dev())));
-
         let mut required_req = FeatureReq::new(link, LinkDeclarations::Required);
-        let mut optional_req = FeatureReq::new(link, LinkDeclarations::Optional);
-        for (kind, dependency_req) in unified_metadata {
-            required_req.add_features(kind, &dependency_req.inner.required, &mut self.warnings);
-            optional_req.add_features(kind, &dependency_req.inner.optional, &mut self.warnings);
+        let mut optional_reqs = Vec::new();
+        for NamedLinkReqs { dep_name, reqs } in link.by_dep_name() {
+            let mut optional_req = FeatureReq::new(link, LinkDeclarations::Optional);
+            for (kind, req) in [
+                (DependencyKind::Normal, &reqs.normal),
+                (DependencyKind::Build, &reqs.build),
+                (DependencyKind::Development, &reqs.dev),
+            ] {
+                required_req.add_features(dep_name, kind, &req.required, &mut self.warnings);
+                optional_req.add_features(dep_name, kind, &req.optional, &mut self.warnings);
+            }
+            if !optional_req.is_empty() {
+                optional_reqs.push((dep_name, optional_req));
+            }
         }
 
         // Add the required edges (base -> features).
@@ -465,19 +480,18 @@ impl FeatureGraphBuildState {
             link.from().graph(),
         );
 
-        if !optional_req.is_empty() {
+        for (dep_name, optional_req) in optional_reqs {
             // This means that there is at least one instance of this dependency with optional =
             // true. The dep name should have been added as an optional dependency node to the
             // package metadata.
             let from_node = FeatureNode::new(
                 from.package_ix(),
-                from.get_feature_idx(FeatureLabel::OptionalDependency(link.dep_name()))
+                from.get_feature_idx(FeatureLabel::OptionalDependency(dep_name))
                     .unwrap_or_else(|| {
                         panic!(
-                        "while adding feature edges, for package '{}', optional dep '{}' missing",
-                        from.id(),
-                        link.dep_name(),
-                    );
+                            "for package '{}', optional dep '{dep_name}' should have a dep: feature",
+                            from.id(),
+                        );
                     }),
             );
             self.add_edges(from_node, optional_req.finish(), link.from().graph());
@@ -531,7 +545,12 @@ impl FeatureGraphBuildState {
                 }
             }
 
-            match self.graph.find_edge(from_ix, to_ix) {
+            let existing_ix = self
+                .graph
+                .edges_connecting(from_ix, to_ix)
+                .find(|existing| existing.weight().can_combine(&edge))
+                .map(|existing| existing.id());
+            match existing_ix {
                 Some(edge_ix) => {
                     // The edge already exists. This could be an upgrade from a cross link to a
                     // feature dependency, for example:
@@ -656,6 +675,7 @@ impl<'g> FeatureReq<'g> {
 
     fn add_features(
         &mut self,
+        dep_name: &str,
         dep_kind: DependencyKind,
         req: &DepRequiredOrOptional,
         warnings: &mut Vec<FeatureGraphWarning>,
@@ -676,7 +696,7 @@ impl<'g> FeatureReq<'g> {
                     warnings.push(FeatureGraphWarning::MissingFeature {
                         stage: FeatureBuildStage::AddDependencyEdges {
                             package_id: self.link.from().id().clone(),
-                            dep_name: self.link.dep_name().to_string(),
+                            dep_name: dep_name.to_string(),
                         },
                         package_id: self.to.id().clone(),
                         feature_name: feature.to_string(),
@@ -750,4 +770,11 @@ impl DependencyBuildState {
     fn finish(self) -> FeatureEdge {
         FeatureEdge::DependenciesSection(self.link)
     }
+}
+
+/// The part of a package link that is declared under one dependency name.
+#[derive(Clone, Copy, Debug)]
+struct NamedPackageLink<'g> {
+    link: PackageLink<'g>,
+    named: &'g NamedLinkReqs,
 }

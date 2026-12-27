@@ -23,19 +23,19 @@
 # target-features = 'unknown'
 # flags = ['tokio_unstable', 'tracing_unstable']
 # [[traversal-excludes.ids]]
+# name = 'dash-opt'
+# version = '0.1.0'
+# workspace-path = 'dash-opt'
+#
+# [[traversal-excludes.ids]]
 # name = 'devdep'
 # version = '0.1.0'
 # workspace-path = 'devdep'
 #
 # [[traversal-excludes.ids]]
-# name = 'main'
+# name = 'normaldep'
 # version = '0.1.0'
-# workspace-path = 'main'
-#
-# [[traversal-excludes.ids]]
-# name = 'optbuilddep'
-# version = '0.1.0'
-# workspace-path = 'optbuilddep'
+# workspace-path = 'normaldep'
 #
 # [[traversal-excludes.ids]]
 # name = 'platdep'
@@ -46,25 +46,20 @@
 # name = 'pmdep'
 # version = '0.1.0'
 # workspace-path = 'pmdep'
-#
-# [[traversal-excludes.ids]]
-# name = 'reqbuilddep'
+# [[final-excludes.ids]]
+# name = 'devdep'
 # version = '0.1.0'
-# workspace-path = 'reqbuilddep'
+# workspace-path = 'devdep'
+#
 # [[final-excludes.ids]]
 # name = 'main'
 # version = '0.1.0'
 # workspace-path = 'main'
 #
 # [[final-excludes.ids]]
-# name = 'normaldep'
+# name = 'optbuilddep'
 # version = '0.1.0'
-# workspace-path = 'normaldep'
-#
-# [[final-excludes.ids]]
-# name = 'platdep'
-# version = '0.1.0'
-# workspace-path = 'platdep'
+# workspace-path = 'optbuilddep'
 
 ### END HAKARI SECTION
 

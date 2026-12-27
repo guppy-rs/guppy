@@ -26,9 +26,9 @@
 # workspace-path = 'builddep'
 #
 # [[traversal-excludes.ids]]
-# name = 'pmdep'
+# name = 'platdep'
 # version = '0.1.0'
-# workspace-path = 'pmdep'
+# workspace-path = 'platdep'
 #
 # [[traversal-excludes.ids]]
 # name = 'targetuser'
@@ -40,14 +40,14 @@
 # version = '0.1.0'
 # workspace-path = 'winbuilddep'
 # [[final-excludes.ids]]
-# name = 'normaldep'
+# name = 'hostuser'
 # version = '0.1.0'
-# workspace-path = 'normaldep'
+# workspace-path = 'hostuser'
 #
 # [[final-excludes.ids]]
-# name = 'pmdep'
+# name = 'platdep'
 # version = '0.1.0'
-# workspace-path = 'pmdep'
+# workspace-path = 'platdep'
 
 ### END HAKARI SECTION
 
