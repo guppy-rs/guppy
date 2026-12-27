@@ -27,6 +27,7 @@ use std::{
     collections::{BTreeMap, HashSet},
     fmt,
     iter::{self, FromIterator},
+    slice,
     sync::OnceLock,
 };
 
@@ -1869,7 +1870,7 @@ impl<'g> PackageLink<'g> {
     /// and `foo_bar` under `[build-dependencies]`. Such a link has one name
     /// per spelling, but this method returns only one of them.
     pub fn dep_name(&self) -> &'g str {
-        &self.inner.dep_name
+        &self.inner.reqs.by_dep_name()[0].dep_name
     }
 
     /// Returns the resolved name for this dependency edge. This may involve renaming the crate and
@@ -1913,31 +1914,29 @@ impl<'g> PackageLink<'g> {
     /// Returns details about this dependency from the `[dependencies]` section.
     pub fn normal(&self) -> DependencyReq<'g> {
         DependencyReq {
-            inner: &self.inner.normal,
+            inner: &self.inner.reqs.merged().normal,
         }
     }
 
     /// Returns details about this dependency from the `[build-dependencies]` section.
     pub fn build(&self) -> DependencyReq<'g> {
         DependencyReq {
-            inner: &self.inner.build,
+            inner: &self.inner.reqs.merged().build,
         }
     }
 
     /// Returns details about this dependency from the `[dev-dependencies]` section.
     pub fn dev(&self) -> DependencyReq<'g> {
         DependencyReq {
-            inner: &self.inner.dev,
+            inner: &self.inner.reqs.merged().dev,
         }
     }
 
     /// Returns details about this dependency from the section specified by the given dependency
     /// kind.
     pub fn req_for_kind(&self, kind: DependencyKind) -> DependencyReq<'g> {
-        match kind {
-            DependencyKind::Normal => self.normal(),
-            DependencyKind::Development => self.dev(),
-            DependencyKind::Build => self.build(),
+        DependencyReq {
+            inner: self.inner.reqs.merged().for_kind(kind),
         }
     }
 
@@ -1979,20 +1978,71 @@ pub struct PackageLinkPtrs {
 
 #[derive(Clone, Debug)]
 pub(crate) struct PackageLinkImpl {
-    pub(super) dep_name: String,
     pub(super) resolved_name: String,
     pub(super) version_req: VersionReq,
     pub(super) registry: Option<String>,
     pub(super) path: Option<Utf8PathBuf>,
-    pub(super) normal: DependencyReqImpl,
-    pub(super) build: DependencyReqImpl,
-    pub(super) dev: DependencyReqImpl,
+    pub(super) reqs: PackageLinkReqs,
 }
 
 impl PackageLinkImpl {
     #[inline]
     fn dev_only(&self) -> bool {
-        self.normal.enabled().is_never() && self.build.enabled().is_never()
+        let reqs = self.reqs.merged();
+        reqs.normal.enabled().is_never() && reqs.build.enabled().is_never()
+    }
+}
+
+/// The requirements of a package link.
+///
+/// A link can have more than one dependency name if the names differ only in
+/// `-` versus `_`. Cargo resolves the features of each name separately.
+#[derive(Clone, Debug)]
+pub(super) enum PackageLinkReqs {
+    OneName(NamedLinkReqs),
+    ManyNames {
+        // The union of the requirements for each name.
+        merged: LinkReqs,
+        by_dep_name: Vec<NamedLinkReqs>,
+    },
+}
+
+impl PackageLinkReqs {
+    fn merged(&self) -> &LinkReqs {
+        match self {
+            Self::OneName(named) => &named.reqs,
+            Self::ManyNames { merged, .. } => merged,
+        }
+    }
+
+    fn by_dep_name(&self) -> &[NamedLinkReqs] {
+        match self {
+            Self::OneName(named) => slice::from_ref(named),
+            Self::ManyNames { by_dep_name, .. } => by_dep_name,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct NamedLinkReqs {
+    pub(super) dep_name: String,
+    pub(super) reqs: LinkReqs,
+}
+
+#[derive(Clone, Debug, Default)]
+pub(super) struct LinkReqs {
+    pub(super) normal: DependencyReqImpl,
+    pub(super) build: DependencyReqImpl,
+    pub(super) dev: DependencyReqImpl,
+}
+
+impl LinkReqs {
+    pub(super) fn for_kind(&self, kind: DependencyKind) -> &DependencyReqImpl {
+        match kind {
+            DependencyKind::Normal => &self.normal,
+            DependencyKind::Development => &self.dev,
+            DependencyKind::Build => &self.build,
+        }
     }
 }
 
