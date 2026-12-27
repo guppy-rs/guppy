@@ -483,11 +483,7 @@ impl<'g> FeatureSet<'g> {
             .topo(package_graph.dep_graph(), package_graph.sccs(), direction)
             .collect();
         package_ixs.into_iter().filter_map(move |package_ix| {
-            let package_id = &package_graph.dep_graph()[package_ix];
-            let package = package_graph
-                .metadata(package_id)
-                .expect("valid package ID");
-            self.features_for_package_impl(package)
+            self.features_for_package_impl(package_graph.metadata_for_ix(package_ix))
         })
     }
 

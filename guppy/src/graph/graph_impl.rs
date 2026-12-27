@@ -11,7 +11,6 @@ use crate::{
     petgraph_support::{IxBitSet, scc::Sccs, topo::TopoWithCycles},
     platform::{EnabledTernary, PlatformSpec, PlatformStatus, PlatformStatusImpl},
 };
-use ahash::AHashMap;
 use camino::{Utf8Path, Utf8PathBuf};
 use fixedbitset::FixedBitSet;
 use indexmap::{IndexMap, IndexSet};
@@ -52,10 +51,15 @@ pub struct PackageGraph {
     pub(super) data: PackageGraphData,
 }
 
+pub(super) type PackageMap = IndexMap<PackageId, PackageMetadataImpl, ahash::RandomState>;
+
 /// Per-package data for a PackageGraph instance.
 #[derive(Clone, Debug)]
 pub(super) struct PackageGraphData {
-    pub(super) packages: AHashMap<PackageId, PackageMetadataImpl>,
+    // Packages are in the same order as the nodes in the dependency graph, so
+    // that a package can be looked up by its index as well as its ID. Lookups
+    // by index are much faster, since they don't have to hash the ID.
+    pub(super) packages: PackageMap,
     pub(super) workspace: WorkspaceImpl,
 }
 
@@ -250,7 +254,8 @@ impl PackageGraph {
     pub fn metadata(&self, package_id: &PackageId) -> Result<PackageMetadata<'_>, Error> {
         let inner = self
             .data
-            .metadata_impl(package_id)
+            .packages
+            .get(package_id)
             .ok_or_else(|| Error::UnknownPackageId(package_id.clone()))?;
         Ok(PackageMetadata::new(self, inner))
     }
@@ -399,6 +404,10 @@ impl PackageGraph {
         )
     }
 
+    pub(super) fn metadata_for_ix(&self, package_ix: NodeIndex<PackageIx>) -> PackageMetadata<'_> {
+        PackageMetadata::new(self, self.data.metadata_impl_for_ix(package_ix))
+    }
+
     /// Maps an iterator of package IDs to their internal graph node indexes.
     pub(super) fn package_ixs<'g, 'a, B>(
         &'g self,
@@ -416,7 +425,11 @@ impl PackageGraph {
     /// Maps a package ID to its internal graph node index, and returns an `UnknownPackageId` error
     /// if the package isn't found.
     pub(super) fn package_ix(&self, package_id: &PackageId) -> Result<NodeIndex<PackageIx>, Error> {
-        Ok(self.metadata(package_id)?.package_ix())
+        self.data
+            .packages
+            .get_index_of(package_id)
+            .map(NodeIndex::new)
+            .ok_or_else(|| Error::UnknownPackageId(package_id.clone()))
     }
 }
 
@@ -431,8 +444,11 @@ impl PackageGraphData {
     // ---
 
     #[inline]
-    pub(super) fn metadata_impl(&self, package_id: &PackageId) -> Option<&PackageMetadataImpl> {
-        self.packages.get(package_id)
+    pub(super) fn metadata_impl_for_ix(
+        &self,
+        package_ix: NodeIndex<PackageIx>,
+    ) -> &PackageMetadataImpl {
+        &self.packages[package_ix.index()]
     }
 }
 
@@ -1797,18 +1813,10 @@ impl<'g> PackageLink<'g> {
         edge_ix: EdgeIndex<PackageIx>,
         inner: Option<&'g PackageLinkImpl>,
     ) -> Self {
-        let from = graph
-            .data
-            .metadata_impl(&graph.dep_graph[source_ix])
-            .expect("'from' should have associated metadata");
-        let to = graph
-            .data
-            .metadata_impl(&graph.dep_graph[target_ix])
-            .expect("'to' should have associated metadata");
         Self {
             graph,
-            from,
-            to,
+            from: graph.data.metadata_impl_for_ix(source_ix),
+            to: graph.data.metadata_impl_for_ix(target_ix),
             edge_ix,
             inner: inner.unwrap_or_else(|| &graph.dep_graph[edge_ix]),
         }

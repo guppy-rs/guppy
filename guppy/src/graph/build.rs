@@ -6,8 +6,8 @@ use crate::{
     graph::{
         BuildTargetImpl, BuildTargetKindImpl, DepRequiredOrOptional, DependencyReqImpl, LinkReqs,
         NamedFeatureDep, NamedLinkReqs, OwnedBuildTargetId, PackageGraph, PackageGraphData,
-        PackageIx, PackageLinkImpl, PackageLinkReqs, PackageMetadataImpl, PackagePublishImpl,
-        PackageSourceImpl, WorkspaceImpl, cargo_version_matches,
+        PackageIx, PackageLinkImpl, PackageLinkReqs, PackageMap, PackageMetadataImpl,
+        PackagePublishImpl, PackageSourceImpl, WorkspaceImpl, cargo_version_matches,
     },
     sorted_set::SortedSet,
 };
@@ -61,11 +61,18 @@ impl PackageGraph {
             &workspace_members,
         )?;
 
-        let packages: AHashMap<_, _> = metadata
-            .packages
-            .into_iter()
-            .map(|package| build_state.process_package(package))
-            .collect::<Result<_, _>>()?;
+        let mut packages = PackageMap::default();
+        packages.reserve(metadata.packages.len());
+        for package in metadata.packages {
+            let (package_id, package) = build_state.process_package(package)?;
+            let package_ix = package.package_ix;
+            let (position, _) = packages.insert_full(package_id, package);
+            assert_eq!(
+                position,
+                package_ix.index(),
+                "packages are in the same order as graph nodes",
+            );
+        }
 
         let dep_graph = build_state.finish();
 
@@ -98,7 +105,7 @@ impl WorkspaceImpl {
         target_directory: impl Into<Utf8PathBuf>,
         build_directory: Option<Utf8PathBuf>,
         metadata_table: serde_json::Value,
-        packages: &AHashMap<PackageId, PackageMetadataImpl>,
+        packages: &PackageMap,
         members: impl IntoIterator<Item = PackageId>,
         default_members: Vec<PackageId>,
     ) -> Result<Self, Box<Error>> {

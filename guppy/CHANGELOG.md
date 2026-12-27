@@ -7,6 +7,8 @@
 
 - `PackageGraph` construction now returns an error if a package ID is listed more than once in the metadata. Previously, this was accepted, and produced an inconsistent graph. (Cargo never generates metadata like this.)
 
+- `PackageGraph::packages` and `PackageGraph::package_ids` now return packages in the order listed in the provided `cargo metadata`. Previously, the order was different each time.
+
 ### Fixed
 
 - Fixed a panic in `PackageGraph::feature_graph` if a package lists the same dependency twice, once with `-` and once with `_`. For example:
