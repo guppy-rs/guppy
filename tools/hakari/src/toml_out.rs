@@ -7,7 +7,7 @@
 use crate::summaries::HakariBuilderSummary;
 use crate::{
     DepFormatVersion,
-    hakari::{HakariBuilder, OutputMap},
+    hakari::{HakariBuilder, OutputDependency, OutputMap},
     helpers::{VersionDisplay, relative_dep_path},
     platforms::OutputPlatform,
 };
@@ -242,13 +242,12 @@ pub(crate) fn toml_name_map<'g>(
     dep_format: DepFormatVersion,
 ) -> IdOrdMap<TomlNameEntry<'g>> {
     let mut packages_by_name: AHashMap<&'g str, AHashMap<_, _>> = AHashMap::new();
-    for vals in output_map.values() {
-        for (&package_id, (package, _)) in vals {
-            packages_by_name
-                .entry(package.name())
-                .or_default()
-                .insert(package_id, package);
-        }
+    for dependency in output_map {
+        let package = &dependency.package;
+        packages_by_name
+            .entry(package.name())
+            .or_default()
+            .insert(package.id(), package);
     }
 
     // A hashed name colliding with another TOML name would already produce a
@@ -348,13 +347,11 @@ pub(crate) fn write_toml(
     }
 
     let mut packages_by_name: AHashMap<&str, HashSet<_>> = AHashMap::new();
-    for vals in output_map.values() {
-        for (&package_id, (package, _)) in vals {
-            packages_by_name
-                .entry(package.name())
-                .or_default()
-                .insert(package_id);
-        }
+    for dependency in output_map {
+        packages_by_name
+            .entry(dependency.package.name())
+            .or_default()
+            .insert(dependency.package.id());
     }
 
     let hakari_manifest_path = builder
@@ -367,7 +364,7 @@ pub(crate) fn write_toml(
     // hakari did.
     let mut first_element = true;
 
-    for (key, vals) in output_map {
+    for (key, section) in output_map.chunk_by_key(|dependency| dependency.output_key) {
         let dep_table_parent = match key.platform {
             OutputPlatform::Platform(idx) => {
                 let target_table = get_or_insert_table(document.as_table_mut(), "target");
@@ -390,7 +387,12 @@ pub(crate) fn write_toml(
             first_element = false;
         }
 
-        for (dep, all_features) in vals.values() {
+        for OutputDependency {
+            output_key: _,
+            package: dep,
+            features: all_features,
+        } in section
+        {
             let mut itable = InlineTable::new();
 
             let name: Cow<str> = if packages_by_name[dep.name()].len() > 1 {

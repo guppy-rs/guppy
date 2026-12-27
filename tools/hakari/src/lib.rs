@@ -163,7 +163,10 @@ pub mod internals {
     //! These are provided in case some post-processing needs to be done.
 
     pub use crate::{
-        hakari::{ComputedMap, DependencyBuild, DependencyBuildKey, OutputKey, OutputMap},
+        hakari::{
+            ComputedMap, DependencyBuild, DependencyBuildKey, OutputDependency, OutputKey,
+            OutputMap,
+        },
         platforms::{InputPlatform, InputPlatformIdx, OutputPlatform, OutputPlatformIdx},
     };
 }

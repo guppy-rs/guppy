@@ -77,6 +77,10 @@ may need to regenerate your workspace-hack.
       .range_by(|key| (key.package_id, key.input).cmp(&(package_id, input)));
   ```
 
+- In `internals`, `OutputMap` is now a flat `iddqd::IdOrdMap` of
+  `OutputDependency` values, one for each line in the output. It is ordered by
+  section, then dependency.
+
 - `HakariBuilder::to_summary` and `HakariBuilderSummary::new` now return a
   `HakariBuilderSummary` rather than a `Result`, since they can't fail. For the
   same reason, `TomlOutError::Platform` has been removed.

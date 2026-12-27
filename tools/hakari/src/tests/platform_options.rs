@@ -120,9 +120,8 @@ fn platform_options_select_dependencies() {
         let platform_specific: BTreeSet<_> = hakari
             .output_map
             .iter()
-            .filter(|(key, _)| key.platform != OutputPlatform::Always)
-            .flat_map(|(_, packages)| packages.values())
-            .map(|(package, _)| package.name())
+            .filter(|dependency| dependency.output_key.platform != OutputPlatform::Always)
+            .map(|dependency| dependency.package.name())
             .collect();
         assert_eq!(
             platform_specific,
