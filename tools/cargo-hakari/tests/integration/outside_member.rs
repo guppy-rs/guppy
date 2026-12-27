@@ -6,86 +6,97 @@ use camino::Utf8Path;
 use camino_tempfile::Utf8TempDir;
 use std::fs;
 
-const HAKARI_TOML: &str = "\
-hakari-package = \"workspace-hack\"
-resolver = \"2\"
-dep-format-version = \"4\"
-";
+const HAKARI_TOML: &str = r#"
+hakari-package = "workspace-hack"
+resolver = "2"
+dep-format-version = "4"
+"#;
 
-fn workspace_with_crates(
-    workspace_dir: &str,
-    members: &[&str],
-    workspace_extra: &str,
-    crates: &[(&str, &str, &str)],
-) -> Utf8TempDir {
-    let members_toml: String = members
-        .iter()
-        .map(|member| format!("    \"{member}\",\n"))
-        .collect();
-    let mut files = vec![
-        (
-            format!("{workspace_dir}/Cargo.toml"),
-            format!(
-                "[workspace]\nresolver = \"2\"\nmembers = [\n{members_toml}]\n{workspace_extra}\n"
-            ),
-        ),
-        (
-            format!("{workspace_dir}/.config/hakari.toml"),
-            HAKARI_TOML.to_owned(),
-        ),
-    ];
-    for (dir, name, extra) in crates {
-        let manifest = format!(
-            "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n{extra}\n"
-        );
-        let prefix = if dir.is_empty() {
-            String::new()
-        } else {
-            format!("{dir}/")
-        };
-        files.push((format!("{prefix}Cargo.toml"), manifest));
-        files.push((format!("{prefix}src/lib.rs"), String::new()));
-    }
-    let refs: Vec<(&str, &str)> = files
-        .iter()
-        .map(|(path, contents)| (path.as_str(), contents.as_str()))
-        .collect();
-    temp_workspace(&refs)
-}
+const WORKSPACE_HACK_TOML: &str = r#"
+[package]
+name = "workspace-hack"
+version = "0.1.0"
+edition = "2021"
+"#;
 
-fn workspace_with_outside_hack(workspace_dir: &str, workspace_ref: &str) -> Utf8TempDir {
-    let pathdep_dir = format!("{workspace_dir}/pathdep");
-    let inside_dir = format!("{workspace_dir}/inside");
-    let app_extra = format!(
-        "workspace = \"../../{workspace_ref}\"\n\n[dependencies]\n\
-         pathdep = {{ path = \"../../{workspace_ref}/pathdep\", features = [\"feat-b\"] }}"
+const INSIDE_TOML: &str = r#"
+[package]
+name = "inside"
+version = "0.1.0"
+edition = "2021"
+"#;
+
+// `root_dir` is the directory that contains the workspace, and `root_ref` is
+// the path that members outside the root use to refer to it. They are different
+// if the root is reached through a symlink.
+fn workspace_with_outside_hack(root_dir: &str, root_ref: &str) -> Utf8TempDir {
+    let app_toml = format!(
+        r#"
+[package]
+name = "app"
+version = "0.1.0"
+edition = "2021"
+workspace = "../../{root_ref}"
+
+[dependencies]
+pathdep = {{ path = "../../{root_ref}/pathdep", features = ["feat-b"] }}
+"#
     );
-    let hack_extra = format!(
-        "workspace = \"../../{workspace_ref}\"\n\n\
-         ### BEGIN HAKARI SECTION\n### END HAKARI SECTION"
+    let workspace_hack_toml = format!(
+        r#"
+[package]
+name = "workspace-hack"
+version = "0.1.0"
+edition = "2021"
+workspace = "../../{root_ref}"
+
+### BEGIN HAKARI SECTION
+### END HAKARI SECTION
+"#
     );
-    workspace_with_crates(
-        workspace_dir,
-        &["inside", "../packages/app", "../shared/workspace-hack"],
-        r#"exclude = ["pathdep"]"#,
-        &[
-            (
-                &pathdep_dir,
-                "pathdep",
-                "\n[features]\nfeat-a = []\nfeat-b = []",
-            ),
-            (
-                &inside_dir,
-                "inside",
-                concat!(
-                    "\n[dependencies]\n",
-                    r#"pathdep = { path = "../pathdep", features = ["feat-a"] }"#,
-                ),
-            ),
-            ("packages/app", "app", &app_extra),
-            ("shared/workspace-hack", "workspace-hack", &hack_extra),
-        ],
-    )
+    temp_workspace(&[
+        (
+            &format!("{root_dir}/Cargo.toml"),
+            r#"
+[workspace]
+resolver = "2"
+members = ["inside", "../packages/app", "../shared/workspace-hack"]
+exclude = ["pathdep"]
+"#,
+        ),
+        (&format!("{root_dir}/.config/hakari.toml"), HAKARI_TOML),
+        (
+            &format!("{root_dir}/pathdep/Cargo.toml"),
+            r#"
+[package]
+name = "pathdep"
+version = "0.1.0"
+edition = "2021"
+
+[features]
+feat-a = []
+feat-b = []
+"#,
+        ),
+        (&format!("{root_dir}/pathdep/src/lib.rs"), ""),
+        (
+            &format!("{root_dir}/inside/Cargo.toml"),
+            r#"
+[package]
+name = "inside"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+pathdep = { path = "../pathdep", features = ["feat-a"] }
+"#,
+        ),
+        (&format!("{root_dir}/inside/src/lib.rs"), ""),
+        ("packages/app/Cargo.toml", &app_toml),
+        ("packages/app/src/lib.rs", ""),
+        ("shared/workspace-hack/Cargo.toml", &workspace_hack_toml),
+        ("shared/workspace-hack/src/lib.rs", ""),
+    ])
 }
 
 #[track_caller]
@@ -112,26 +123,48 @@ fn make_symlink(root: &Utf8Path, target: &str, link: &str) {
 
 #[test]
 fn manage_deps_outside_workspace_root() {
-    let base_dir = workspace_with_crates(
-        "root",
-        &[
-            "inside",
-            "../outside",
-            "../packages/app/nested",
-            "workspace-hack",
-        ],
-        "",
-        &[
-            ("root/workspace-hack", "workspace-hack", ""),
-            ("root/inside", "inside", ""),
-            ("outside", "outside", r#"workspace = "../root""#),
-            (
-                "packages/app/nested",
-                "nested",
-                r#"workspace = "../../../root""#,
-            ),
-        ],
-    );
+    let base_dir = temp_workspace(&[
+        (
+            "root/Cargo.toml",
+            r#"
+[workspace]
+resolver = "2"
+members = [
+    "inside",
+    "../outside",
+    "../packages/app/nested",
+    "workspace-hack",
+]
+"#,
+        ),
+        ("root/.config/hakari.toml", HAKARI_TOML),
+        ("root/workspace-hack/Cargo.toml", WORKSPACE_HACK_TOML),
+        ("root/workspace-hack/src/lib.rs", ""),
+        ("root/inside/Cargo.toml", INSIDE_TOML),
+        ("root/inside/src/lib.rs", ""),
+        (
+            "outside/Cargo.toml",
+            r#"
+[package]
+name = "outside"
+version = "0.1.0"
+edition = "2021"
+workspace = "../root"
+"#,
+        ),
+        ("outside/src/lib.rs", ""),
+        (
+            "packages/app/nested/Cargo.toml",
+            r#"
+[package]
+name = "nested"
+version = "0.1.0"
+edition = "2021"
+workspace = "../../../root"
+"#,
+        ),
+        ("packages/app/nested/src/lib.rs", ""),
+    ]);
     let root = base_dir.path();
     let workspace_root = root.join("root");
 
@@ -152,16 +185,36 @@ fn manage_deps_outside_workspace_root() {
 
 #[test]
 fn manage_deps_parent_of_workspace_root() {
-    let base_dir = workspace_with_crates(
-        "root",
-        &["..", "inside", "workspace-hack"],
-        "",
-        &[
-            ("", "parent-pkg", r#"workspace = "root""#),
-            ("root/workspace-hack", "workspace-hack", ""),
-            ("root/inside", "inside", ""),
-        ],
-    );
+    let base_dir = temp_workspace(&[
+        (
+            "root/Cargo.toml",
+            r#"
+[workspace]
+resolver = "2"
+members = [
+    "..",
+    "inside",
+    "workspace-hack",
+]
+"#,
+        ),
+        ("root/.config/hakari.toml", HAKARI_TOML),
+        (
+            "Cargo.toml",
+            r#"
+[package]
+name = "parent-pkg"
+version = "0.1.0"
+edition = "2021"
+workspace = "root"
+"#,
+        ),
+        ("src/lib.rs", ""),
+        ("root/workspace-hack/Cargo.toml", WORKSPACE_HACK_TOML),
+        ("root/workspace-hack/src/lib.rs", ""),
+        ("root/inside/Cargo.toml", INSIDE_TOML),
+        ("root/inside/src/lib.rs", ""),
+    ]);
     let root = base_dir.path();
     let workspace_root = root.join("root");
 
@@ -218,26 +271,55 @@ fn outside_root_workspace_hack_generate_and_manage_deps() {
 #[cfg(unix)]
 #[test]
 fn manage_deps_symlinked_members() {
-    let base_dir = workspace_with_crates(
-        "root",
-        &[
-            "linked-in",
-            "linked-nested",
-            "../linked-out",
-            "workspace-hack",
-        ],
-        "",
-        &[
-            ("root/workspace-hack", "workspace-hack", ""),
-            ("elsewhere/a/b/c/linked-in", "linked-in", ""),
-            ("root/real/nested/pkg", "linked-nested", ""),
-            (
-                "elsewhere/a/b/c/linked-out",
-                "linked-out",
-                r#"workspace = "../root""#,
-            ),
-        ],
-    );
+    let base_dir = temp_workspace(&[
+        (
+            "root/Cargo.toml",
+            r#"
+[workspace]
+resolver = "2"
+members = [
+    "linked-in",
+    "linked-nested",
+    "../linked-out",
+    "workspace-hack",
+]
+"#,
+        ),
+        ("root/.config/hakari.toml", HAKARI_TOML),
+        ("root/workspace-hack/Cargo.toml", WORKSPACE_HACK_TOML),
+        ("root/workspace-hack/src/lib.rs", ""),
+        (
+            "elsewhere/a/b/c/linked-in/Cargo.toml",
+            r#"
+[package]
+name = "linked-in"
+version = "0.1.0"
+edition = "2021"
+"#,
+        ),
+        ("elsewhere/a/b/c/linked-in/src/lib.rs", ""),
+        (
+            "root/real/nested/pkg/Cargo.toml",
+            r#"
+[package]
+name = "linked-nested"
+version = "0.1.0"
+edition = "2021"
+"#,
+        ),
+        ("root/real/nested/pkg/src/lib.rs", ""),
+        (
+            "elsewhere/a/b/c/linked-out/Cargo.toml",
+            r#"
+[package]
+name = "linked-out"
+version = "0.1.0"
+edition = "2021"
+workspace = "../root"
+"#,
+        ),
+        ("elsewhere/a/b/c/linked-out/src/lib.rs", ""),
+    ]);
     let root = base_dir.path();
     let workspace_root = root.join("root");
 
@@ -264,15 +346,35 @@ fn manage_deps_symlinked_members() {
 #[test]
 fn manage_deps_symlinked_workspace_hack() {
     for target_relative_path in ["root/real-nested/wh", "elsewhere/wh"] {
-        let base_dir = workspace_with_crates(
-            "root",
-            &["crates/foo", "workspace-hack"],
-            "",
-            &[
-                (target_relative_path, "workspace-hack", ""),
-                ("root/crates/foo", "foo", ""),
-            ],
-        );
+        let base_dir = temp_workspace(&[
+            (
+                "root/Cargo.toml",
+                r#"
+[workspace]
+resolver = "2"
+members = [
+    "crates/foo",
+    "workspace-hack",
+]
+"#,
+            ),
+            ("root/.config/hakari.toml", HAKARI_TOML),
+            (
+                &format!("{target_relative_path}/Cargo.toml"),
+                WORKSPACE_HACK_TOML,
+            ),
+            (&format!("{target_relative_path}/src/lib.rs"), ""),
+            (
+                "root/crates/foo/Cargo.toml",
+                r#"
+[package]
+name = "foo"
+version = "0.1.0"
+edition = "2021"
+"#,
+            ),
+            ("root/crates/foo/src/lib.rs", ""),
+        ]);
         let root = base_dir.path();
         let workspace_root = root.join("root");
 
