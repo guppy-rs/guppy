@@ -115,17 +115,27 @@ may need to regenerate your workspace-hack.
 - Errors from parsing a `HakariConfig` now point at the line and column of the
   problem.
 
-- Hakari now handles workspace members and workspace-hack crates outside the
-  workspace root:
+- Several APIs now work when a workspace member or the workspace-hack is outside
+  the workspace root, such as a member at `/repo/packages/app` in a workspace
+  rooted at `/repo/rust`. (This is an uncommon but supported way to use Cargo
+  workspaces.) Previously:
 
-  - `WorkspaceOps::apply` no longer panics on members outside the workspace
-    root or rejects a workspace-hack outside it.
-  - `Hakari::write_toml` and `Hakari::to_toml_string` no longer panic on path
-    dependencies inside the workspace root (or closer to it) when the
-    workspace-hack is outside the workspace root.
-  - `HakariBuilder::read_toml` and `Hakari::read_toml` now open the
-    workspace-hack's manifest path directly, so they work when the workspace
-    root is reached through a symlink and the workspace-hack is outside it.
+  - `cli_ops::WorkspaceOps::apply` panicked if it had to add or update the
+    workspace-hack dependency of a member outside the workspace root, sometimes
+    after it had already edited other `Cargo.toml` files. It returned an error
+    if the workspace-hack was outside the workspace root.
+  - `Hakari::write_toml` and `Hakari::to_toml_string` could panic if the
+    workspace-hack was outside the workspace root, for example if they had to
+    list a path dependency inside the workspace root.
+  - `HakariBuilder::read_toml` and `Hakari::read_toml` could fail to open the
+    workspace-hack's `Cargo.toml` if the workspace-hack was outside the
+    workspace root and the workspace root was reached through a symlink.
+
+- `WorkspaceOps::apply` now supports a workspace-hack directory that is a
+  symlink, and writes the symlink's path to each member's `Cargo.toml`.
+  Previously, it wrote the path of the directory that the symlink points to, so
+  Cargo saw two packages with the same name and failed. If that directory was
+  outside the workspace root, `apply` returned an error instead.
 
 ## [0.18.0] - 2026-09-19
 

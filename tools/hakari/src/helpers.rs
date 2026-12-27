@@ -12,7 +12,10 @@ use std::fmt;
 /// joining them to the manifest's directory and collapsing `..` without
 /// following symlinks. Following symlinks here writes a nonexistent path for a
 /// symlinked member, and for a symlinked workspace-hack it points at the
-/// target directory so Cargo errors with two packages of the same name.
+/// symlink's destination so Cargo errors with two packages of the same name.
+///
+/// On Windows, if the directories are on different drives, this returns an
+/// absolute path instead.
 pub(crate) fn relative_dep_path(
     target_manifest_path: &Utf8Path,
     base_manifest_path: &Utf8Path,
