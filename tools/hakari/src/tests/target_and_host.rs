@@ -579,3 +579,127 @@ fn target_and_host_lines_resolved_separately() {
         ],
     );
 }
+
+/// Returns a workspace in which `t` is only built for the target, `h` is only
+/// built for the host, and `both` is built for both. Each one is built with two
+/// different sets of features.
+fn target_host_and_both_workspace() -> TempWorkspace {
+    TempWorkspace::new(
+        &[
+            (
+                "mac-one",
+                r#"
+                [lib]
+                proc-macro = true
+
+                [dependencies]
+                h = { path = "../h", features = ["q"] }
+                both = { path = "../both", features = ["q", "r"] }
+                "#,
+            ),
+            (
+                "mac-two",
+                r#"
+                [lib]
+                proc-macro = true
+
+                [dependencies]
+                h = { path = "../h" }
+                "#,
+            ),
+            ("t", "[features]\np = []\n"),
+            ("h", "[features]\nq = []\n"),
+            ("both", "[features]\np = []\nq = []\nr = []\n"),
+        ],
+        &[
+            (
+                "one",
+                r#"
+                [dependencies]
+                mac-one = { path = "../../third-party/mac-one" }
+                t = { path = "../../third-party/t", features = ["p"] }
+                both = { path = "../../third-party/both", features = ["p"] }
+                "#,
+            ),
+            (
+                "two",
+                r#"
+                [dependencies]
+                mac-two = { path = "../../third-party/mac-two" }
+                t = { path = "../../third-party/t" }
+                "#,
+            ),
+        ],
+    )
+}
+
+#[test]
+fn unify_target_host_options() {
+    let workspace = target_host_and_both_workspace();
+    let graph = workspace.graph();
+    let target = [("both", vec!["p", "q", "r"]), ("t", vec!["p"])];
+    let host = [("both", vec!["p", "q", "r"]), ("h", vec!["q"])];
+    let host_with_target = [
+        ("both", vec!["p", "q", "r"]),
+        ("h", vec!["q"]),
+        ("t", vec!["p"]),
+    ];
+    let section = |build_platform, packages: &[(&'static str, Vec<&'static str>)]| OutputSection {
+        triple: None,
+        build_platform,
+        packages: packages
+            .iter()
+            .map(|(name, features)| (*name, features.iter().copied().collect()))
+            .collect(),
+    };
+
+    for (unify_target_host, expected_host) in [
+        (UnifyTargetHost::UnifyIfBoth, &host[..]),
+        // This also adds `t` to the host section. Neither option adds `h` to
+        // the target section.
+        (
+            UnifyTargetHost::ReplicateTargetOnHost,
+            &host_with_target[..],
+        ),
+    ] {
+        let mut builder = shared_triple_builder(&graph, &[None]);
+        builder.set_unify_target_host(unify_target_host);
+        let hakari = builder.compute();
+        assert_eq!(
+            OutputSection::all(&hakari),
+            [
+                section(BuildPlatform::Target, &target),
+                section(BuildPlatform::Host, expected_host),
+            ],
+            "for {unify_target_host:?}",
+        );
+        workspace.assert_verifies(&[None], &hakari);
+    }
+}
+
+#[cfg(feature = "cli-support")]
+#[test]
+fn explain_lists_target_and_host_features() {
+    let workspace = target_host_and_both_workspace();
+    let graph = workspace.graph();
+    let hakari = shared_triple_builder(&graph, &[None]).compute();
+    let both_id = graph
+        .packages()
+        .find(|package| package.name() == "both")
+        .expect("both is in the graph")
+        .id();
+    let explain = hakari.explain(both_id).expect("both is in the output");
+    let output = explain.display().to_string();
+    let headings: Vec<_> = output
+        .lines()
+        .filter(|line| line.contains("feature set"))
+        .collect();
+    assert_eq!(
+        headings,
+        [
+            "on the target platform, feature set p was built by:",
+            "on the host platform, feature set q, r was built by:",
+        ],
+        "full output:\n{output}",
+    );
+}
