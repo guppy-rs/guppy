@@ -20,6 +20,7 @@ use guppy::{
     platform::{EnabledTernary, Platform, PlatformSpec},
 };
 use iddqd::{BiHashMap, IdOrdMap};
+use itertools::Itertools;
 use rayon::prelude::*;
 use std::{
     collections::{BTreeMap, BTreeSet, HashSet},
@@ -1100,95 +1101,96 @@ impl<'g, 'b> ComputedMapBuild<'g, 'b> {
                         .inputs()
                         .map(move |idx| (InputPlatform::Platform(idx), features, include_dev))
                 });
-        let platforms_features: Vec<_> = always_features.chain(specified_features).collect();
 
         let workspace = builder.graph.workspace();
         let traversal_excludes = builder.make_traversal_excludes();
         let structural_excludes = builder.make_structural_excludes();
         let features_only = builder.make_features_only();
-        let traversal_excludes_ref = &traversal_excludes;
-        let structural_excludes_ref = &structural_excludes;
-        let features_only_ref = &features_only;
 
-        let computed_map: ComputedMap<'g> = platforms_features
-            .into_par_iter()
-            // The cargo_set computation in the inner iterator is the most expensive part of the
-            // process, so use flat_map instead of flat_map_iter.
-            .flat_map(|(input, feature_filter, include_dev)| {
+        let settings: Vec<_> = always_features
+            .chain(specified_features)
+            .map(|(input, feature_filter, include_dev)| {
                 let mut cargo_options = builder.make_cargo_options(input);
                 cargo_options
                     .set_include_dev(include_dev)
                     .add_omitted_packages(traversal_excludes.iter());
+                BuildSettings {
+                    input,
+                    feature_filter,
+                    include_dev,
+                    cargo_options,
+                }
+            })
+            .collect();
+        let workspace_packages: Vec<_> = workspace
+            .iter()
+            .filter(|package| !traversal_excludes.is_excluded(package.id()))
+            .collect();
+        let builds: Vec<_> = settings
+            .iter()
+            .cartesian_product(workspace_packages)
+            .collect();
 
-                workspace.par_iter().map(move |workspace_package| {
-                    if traversal_excludes_ref.is_excluded(workspace_package.id()) {
-                        // Skip this package since it was excluded during traversal.
-                        return BTreeMap::new();
-                    }
+        // Combining maps across threads is expensive, so give each thread a few
+        // large chunks rather than letting rayon split the work as finely as it
+        // can. Use more than one chunk for each thread, since some builds take
+        // longer than others.
+        const CHUNKS_PER_THREAD: usize = 4;
+        let chunk_size = builds
+            .len()
+            .div_ceil(rayon::current_num_threads() * CHUNKS_PER_THREAD)
+            .max(1);
 
+        let computed_map = builds
+            .par_iter()
+            .fold_chunks(
+                chunk_size,
+                ComputedMap::new,
+                |mut map, &(settings, workspace_package)| {
+                    let &BuildSettings {
+                        input,
+                        feature_filter,
+                        include_dev,
+                        ref cargo_options,
+                    } = settings;
                     let initials = workspace_package
                         .to_package_set()
                         .to_feature_set(feature_filter);
-                    let cargo_set =
-                        CargoSet::new(initials, features_only_ref.clone(), &cargo_options)
-                            .expect("cargo resolution should succeed");
+                    let cargo_set = CargoSet::new(initials, features_only.clone(), cargo_options)
+                        .expect("cargo resolution should succeed");
 
-                    let all_features = cargo_set.all_features();
+                    for &(build_platform, features) in cargo_set.all_features().iter() {
+                        for feature_list in
+                            features.packages_with_features(DependencyDirection::Forward)
+                        {
+                            let dep = feature_list.package();
+                            if structural_excludes.never_unified(dep) {
+                                continue;
+                            }
 
-                    let values = all_features.iter().flat_map(|&(build_platform, features)| {
-                        features
-                            .packages_with_features(DependencyDirection::Forward)
-                            .filter_map(move |feature_list| {
-                                let dep = feature_list.package();
-                                if structural_excludes_ref.never_unified(dep) {
-                                    return None;
-                                }
-
-                                let features: BTreeSet<&'g str> =
-                                    feature_list.named_features().collect();
-                                Some((
-                                    input,
-                                    build_platform,
-                                    dep.id(),
-                                    features,
-                                    workspace_package,
-                                    feature_filter,
-                                    include_dev,
-                                ))
-                            })
-                    });
-
-                    let mut map = ComputedMap::new();
-                    for (
-                        input,
-                        build_platform,
-                        package_id,
-                        features,
-                        package,
-                        feature_filter,
-                        include_dev,
-                    ) in values
-                    {
-                        // Accumulate the features and package for each key.
-                        map.entry((input, package_id)).or_default().insert(
-                            build_platform,
-                            features,
-                            package,
-                            feature_filter,
-                            include_dev,
-                        );
+                            // Accumulate the features and package for each key.
+                            map.entry((input, dep.id())).or_default().insert(
+                                build_platform,
+                                feature_list.named_features().collect(),
+                                workspace_package,
+                                feature_filter,
+                                include_dev,
+                            );
+                        }
                     }
-
                     map
-                })
-            })
-            .reduce(ComputedMap::new, |mut acc, map| {
-                // Accumulate across all threads.
+                },
+            )
+            // `reduce` would start from an empty map, and copy the first
+            // chunk's results into it. `reduce_with` adds to the first chunk's
+            // map instead.
+            .reduce_with(|mut acc, map| {
                 for (k, v) in map {
                     acc.entry(k).or_default().merge(v);
                 }
                 acc
-            });
+            })
+            .unwrap_or_default();
 
         Self {
             traversal_excludes,
@@ -1578,6 +1580,18 @@ impl<'g, 'a> ValueDescribe<'g, 'a> {
             }
         }
     }
+}
+
+/// How hakari simulates a build of a workspace package.
+///
+/// Hakari builds every workspace package with each of these.
+#[derive(Clone, Debug)]
+struct BuildSettings<'b> {
+    input: InputPlatform,
+    feature_filter: StandardFeatures,
+    include_dev: bool,
+    // These options already include `input` and `include_dev`.
+    cargo_options: CargoOptions<'b>,
 }
 
 #[derive(Debug)]
