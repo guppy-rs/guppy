@@ -7,9 +7,9 @@ use crate::{
         DepRequiredOrOptional, DependencyReqImpl, FeatureIndexInPackage, FeatureIx,
         NamedFeatureDep, NamedLinkReqs, PackageGraph, PackageIx, PackageLink, PackageMetadata,
         feature::{
-            ConditionalLinkImpl, EnabledLink, FeatureEdge, FeatureGraphImpl, FeatureLabel,
-            FeatureMetadataImpl, FeatureNode, LinkDeclarations, PackageEdgeIxs, SlashForm,
-            WeakDependencies, WeakSlashImpl,
+            ConditionalLinkImpl, EnabledLink, FeatureEdge, FeatureGraphImpl, FeatureId,
+            FeatureLabel, FeatureMetadataImpl, FeatureNode, LinkDeclarations, PackageEdgeIxs,
+            SlashForm, WeakDependencies, WeakSlashImpl,
         },
     },
     platform::PlatformStatusImpl,
@@ -538,10 +538,10 @@ impl FeatureGraphBuildState {
                     FeatureEdge::DependenciesSection(_) | FeatureEdge::FeatureToBase => false,
                 };
                 if is_named_feature_loop {
-                    let (package_id, feature_label) = from_node.package_id_and_feature_label(graph);
+                    let feature_id = FeatureId::from_node(graph, &from_node);
                     self.warnings.push(FeatureGraphWarning::SelfLoop {
-                        package_id: package_id.clone(),
-                        feature_name: feature_label.to_string(),
+                        package_id: feature_id.package_id().clone(),
+                        feature_name: feature_id.label().to_string(),
                     });
                 }
             }
