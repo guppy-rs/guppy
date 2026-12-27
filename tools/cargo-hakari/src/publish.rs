@@ -44,11 +44,13 @@ pub(crate) fn publish_hakari(
         cargo_cli.add_arg("--allow-dirty");
     }
 
-    let workspace_dir = package
-        .source()
-        .workspace_path()
-        .expect("package is in workspace");
-    let abs_path = workspace.root().join(workspace_dir);
+    // Don't join the workspace root and the package's workspace path here. If
+    // the root is a symlink and the workspace path starts with `..`, the OS
+    // follows the symlink first, and ends up in a different directory.
+    let package_dir = package
+        .manifest_path()
+        .parent()
+        .expect("manifest path has a parent");
 
     let display_command = cargo_cli.display_command();
 
@@ -58,7 +60,7 @@ pub(crate) fn publish_hakari(
         display_command
     );
 
-    match run_cargo_publish(&cargo_cli, package.name(), &abs_path) {
+    match run_cargo_publish(&cargo_cli, package.name(), package_dir) {
         Ok(()) => remove_dep.finish(true),
         Err(error) => {
             remove_dep.finish(false)?;

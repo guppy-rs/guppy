@@ -118,6 +118,13 @@ regenerate the workspace-hack.
   unused_dependencies = "allow"
   ```
 
+- `cargo hakari publish` now always runs `cargo publish` in the directory of the
+  package that's being published. Previously, if the package was outside the workspace
+  root, and the workspace root was reached through a symlink, `cargo publish`
+  ran in a different directory. This usually failed, but if that directory
+  contained another package, Cargo would accidentaly try to publish that package
+  instead.
+
 - `cargo-hakari` now finds `cargo` correctly in more cases.
 
   - If the `CARGO` environment variable isn't set, which happens if you run
