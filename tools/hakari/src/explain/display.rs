@@ -8,7 +8,7 @@ use guppy::{
 };
 use itertools::Itertools;
 use owo_colors::{OwoColorize, Style};
-use std::{collections::BTreeSet, fmt};
+use std::fmt;
 use tabular::{Row, Table};
 
 /// A display formatter for [`HakariExplain`].
@@ -233,7 +233,7 @@ impl fmt::Display for PlatformDisplay<'_> {
 
 #[derive(Clone, Debug)]
 struct FeatureDisplay<'g, 'a> {
-    features: &'a BTreeSet<&'g str>,
+    features: &'a [&'g str],
 }
 
 impl fmt::Display for FeatureDisplay<'_, '_> {

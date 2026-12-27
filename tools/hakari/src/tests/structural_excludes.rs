@@ -62,8 +62,11 @@ fn fixpoint_never_adds_workspace_packages() {
         );
     }
 
-    for &(input, package_id) in hakari.computed_map.keys() {
-        let package = graph.metadata(package_id).expect("package is in the graph");
+    for build in &hakari.computed_map {
+        let input = build.input;
+        let package = graph
+            .metadata(build.package_id)
+            .expect("package is in the graph");
         assert!(
             !package.in_workspace(),
             "the computed map only has third-party packages, but {} \
@@ -130,8 +133,8 @@ fn hakari_reverse_deps_not_unified() {
 
     let computed_ids: BTreeSet<&PackageId> = hakari
         .computed_map
-        .keys()
-        .map(|(_, package_id)| *package_id)
+        .iter()
+        .map(|build| build.package_id)
         .collect();
     for package_id in &expected_excludes {
         assert!(

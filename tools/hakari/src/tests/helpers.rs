@@ -226,30 +226,45 @@ impl<'a> ComputedBuild<'a> {
     /// Returns everything in the computed map. All the packages in it must
     /// be platform-specific.
     pub(super) fn all(hakari: &'a Hakari<'_>) -> Vec<Self> {
-        hakari
+        // List all the packages for one platform before the next platform.
+        let mut by_platform = BTreeMap::new();
+        for ((package_id, input), builds) in hakari
             .computed_map
-            .iter()
-            .map(|(&(input, package_id), value)| {
-                let idx = match input {
-                    InputPlatform::Always => {
-                        panic!("{package_id} is only built on specific platforms")
-                    }
-                    InputPlatform::Platform(idx) => idx,
-                };
-                let platform = hakari.input_platform(idx).expect("index is valid");
-                let package = hakari
-                    .builder()
-                    .graph()
-                    .metadata(package_id)
-                    .expect("package is in the graph");
+            .chunk_by_key(|build| (build.package_id, build.input))
+        {
+            let mut target_features = Vec::new();
+            let mut host_features = Vec::new();
+            for build in builds {
+                match build.build_platform {
+                    BuildPlatform::Target => &mut target_features,
+                    BuildPlatform::Host => &mut host_features,
+                }
+                .push(build.features.iter().copied().collect());
+            }
+
+            let idx = match input {
+                InputPlatform::Always => {
+                    panic!("{package_id} is only built on specific platforms")
+                }
+                InputPlatform::Platform(idx) => idx,
+            };
+            let platform = hakari.input_platform(idx).expect("index is valid");
+            let package = hakari
+                .builder()
+                .graph()
+                .metadata(package_id)
+                .expect("package is in the graph");
+            by_platform.insert(
+                (input, package_id),
                 Self {
                     flags: platform.cfgs().map(cfg_name).collect(),
                     package: package.name(),
-                    target_features: value.target_inner.keys().cloned().collect(),
-                    host_features: value.host_inner.keys().cloned().collect(),
-                }
-            })
-            .collect()
+                    target_features,
+                    host_features,
+                },
+            );
+        }
+        by_platform.into_values().collect()
     }
 }
 

@@ -19,7 +19,11 @@ use guppy::{
     },
     platform::{EnabledTernary, Platform, PlatformSpec},
 };
-use iddqd::{BiHashMap, IdOrdMap};
+use iddqd::{
+    BiHashMap, IdOrdItem, IdOrdMap,
+    id_ord_map::{self, Entry},
+    id_upcast,
+};
 use itertools::Itertools;
 use rayon::prelude::*;
 use std::{
@@ -880,7 +884,12 @@ impl<'g> Hakari<'g> {
 
         // Collect all the dependencies that need to be unified, by platform and build type.
         let mut map_build = OutputMapBuild::new(&builder);
-        map_build.insert_all(computed_map_build.iter(), unify_target_host);
+        map_build.insert_all(
+            computed_map_build
+                .computed_map
+                .chunk_by(|a, b| (a.package_id, a.input) == (b.package_id, b.input)),
+            unify_target_host,
+        );
 
         if !builder.output_single_feature {
             // Adding packages might cause different feature sets for some dependencies. Simulate
@@ -893,12 +902,9 @@ impl<'g> Hakari<'g> {
                 }
 
                 map_build.insert_all(
-                    add_extra.iter().map(|&(input, dep_id)| {
-                        let v = computed_map_build
-                            .get(input, dep_id)
-                            .expect("full value should be present");
-                        (input, dep_id, v)
-                    }),
+                    add_extra
+                        .iter()
+                        .map(|&(input, dep_id)| computed_map_build.builds_for(dep_id, input)),
                     unify_target_host,
                 );
             }
@@ -934,68 +940,88 @@ pub type OutputMap<'g> =
 
 /// The map of all build results computed by Hakari.
 ///
-/// The keys are the input platform and the dependency's package ID, and the
-/// values are [`ComputedValue`](ComputedValue) instances that represent the
-/// different feature sets this dependency is built with on both the host and
-/// target platforms.
+/// There is one [`DependencyBuild`] for each distinct way that a dependency was
+/// built on each input platform. The map is ordered by [`DependencyBuildKey`].
+/// Use [`IdOrdMap::range_by`](iddqd::IdOrdMap::range_by) to look up all the
+/// builds for a dependency, or for a dependency on an input platform.
 ///
-/// The platform is `Always` for the platform-independent computation. Otherwise,
-/// use `Hakari::input_platform` to get the platform.
-///
-/// The values that are most interesting are the ones where maps have two elements or more: they
-/// indicate dependencies with features that need to be unified.
+/// The most interesting dependencies are the ones built with two or more
+/// different sets of features on the same input platform. Those usually need to
+/// be unified.
 ///
 /// This is an alias for the type of [`Hakari::computed_map`](Hakari::computed_map).
-pub type ComputedMap<'g> = BTreeMap<(InputPlatform, &'g PackageId), ComputedValue<'g>>;
+pub type ComputedMap<'g> = IdOrdMap<DependencyBuild<'g>>;
 
-/// The values of a [`ComputedMap`](ComputedMap).
+/// One of the ways that a dependency was built.
 ///
-/// This represents a pair of `ComputedInnerMap` instances: one for the target platform and one for
-/// the host. For more about the values, see the documentation for
-/// [`ComputedInnerMap`](ComputedInnerMap).
-#[derive(Clone, Debug, Default)]
-pub struct ComputedValue<'g> {
-    /// The feature sets built on the target platform.
-    pub target_inner: ComputedInnerMap<'g>,
+/// Part of a [`ComputedMap`].
+#[derive(Clone, Debug)]
+pub struct DependencyBuild<'g> {
+    /// The package ID of the dependency.
+    pub package_id: &'g PackageId,
 
-    /// The feature sets built on the host platform.
-    pub host_inner: ComputedInnerMap<'g>,
-}
+    /// The input platform.
+    ///
+    /// This is `Always` for the platform-independent computation. Otherwise, use
+    /// [`Hakari::input_platform`] to get the platform.
+    pub input: InputPlatform,
 
-/// A target map or a host map in a [`ComputedValue`](ComputedValue).
-///
-/// * The keys are sets of feature names (or empty for no features).
-/// * The values are [`ComputedInnerValue`] instances.
-pub type ComputedInnerMap<'g> = BTreeMap<BTreeSet<&'g str>, ComputedInnerValue<'g>>;
+    /// Whether the dependency was built for the target or the host.
+    pub build_platform: BuildPlatform,
 
-/// The values of [`ComputedInnerMap`].
-#[derive(Clone, Debug, Default)]
-pub struct ComputedInnerValue<'g> {
-    /// The workspace packages, selected features, and include dev that cause the key in
-    /// `ComputedMap` to be built with the feature set that forms the key of `ComputedInnerMap`.
-    /// They are not defined to be in any particular order.
+    /// The named features that the dependency was built with, in sorted order.
+    pub features: Box<[&'g str]>,
+
+    /// The workspace packages, selected features, and include dev that cause
+    /// the dependency to be built with these features. They are not defined to
+    /// be in any particular order.
+    ///
+    /// This is empty if the build was only found by a post-computation fixup.
     pub workspace_packages: Vec<(PackageMetadata<'g>, StandardFeatures, bool)>,
-
-    /// Whether at least one post-computation fixup was performed with this feature set.
-    pub fixed_up: bool,
 }
 
-impl<'g> ComputedInnerValue<'g> {
-    fn extend(&mut self, other: ComputedInnerValue<'g>) {
-        self.workspace_packages.extend(other.workspace_packages);
-        self.fixed_up |= other.fixed_up;
+impl<'g> DependencyBuild<'g> {
+    /// Returns true if this build was only found by a post-computation fixup,
+    /// which means that the workspace-hack's own lines cause it.
+    pub fn fixed_up(&self) -> bool {
+        self.workspace_packages.is_empty()
+    }
+}
+
+impl<'g> IdOrdItem for DependencyBuild<'g> {
+    type Key<'a>
+        = DependencyBuildKey<'a>
+    where
+        Self: 'a;
+
+    fn key(&self) -> Self::Key<'_> {
+        DependencyBuildKey {
+            package_id: self.package_id,
+            input: self.input,
+            build_platform: self.build_platform,
+            features: &self.features,
+        }
     }
 
-    #[inline]
-    fn push(
-        &mut self,
-        package: PackageMetadata<'g>,
-        features: StandardFeatures,
-        include_dev: bool,
-    ) {
-        self.workspace_packages
-            .push((package, features, include_dev));
-    }
+    id_upcast!();
+}
+
+/// The key for a [`DependencyBuild`] in a [`ComputedMap`].
+///
+/// Key comparisons are in the order that the fields are listed here.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct DependencyBuildKey<'a> {
+    /// The package ID of the dependency.
+    pub package_id: &'a PackageId,
+
+    /// The input platform.
+    pub input: InputPlatform,
+
+    /// Whether the dependency was built for the target or the host.
+    pub build_platform: BuildPlatform,
+
+    /// The named features, in sorted order.
+    pub features: &'a [&'a str],
 }
 
 #[derive(Debug)]
@@ -1158,24 +1184,44 @@ impl<'g, 'b> ComputedMapBuild<'g, 'b> {
                         .to_feature_set(feature_filter);
                     let cargo_set = CargoSet::new(initials, features_only.clone(), cargo_options)
                         .expect("cargo resolution should succeed");
+                    let cause = (workspace_package, feature_filter, include_dev);
 
-                    for &(build_platform, features) in cargo_set.all_features().iter() {
+                    // Reuse this list for each lookup without doing a new
+                    // allocation. This saves on an allocation for builds that
+                    // are already in the map.
+                    let mut features = Vec::new();
+                    for &(build_platform, feature_set) in cargo_set.all_features().iter() {
                         for feature_list in
-                            features.packages_with_features(DependencyDirection::Forward)
+                            feature_set.packages_with_features(DependencyDirection::Forward)
                         {
                             let dep = feature_list.package();
                             if structural_excludes.never_unified(dep) {
                                 continue;
                             }
 
-                            // Accumulate the features and package for each key.
-                            map.entry((input, dep.id())).or_default().insert(
+                            // Record this workspace package as a cause of the build.
+                            features.clear();
+                            features.extend(feature_list.named_features());
+                            let key = DependencyBuildKey {
+                                package_id: dep.id(),
+                                input,
                                 build_platform,
-                                feature_list.named_features().collect(),
-                                workspace_package,
-                                feature_filter,
-                                include_dev,
-                            );
+                                features: &features,
+                            };
+                            match map.entry(key) {
+                                Entry::Occupied(mut entry) => {
+                                    entry.get_mut().workspace_packages.push(cause);
+                                }
+                                Entry::Vacant(entry) => {
+                                    entry.insert_ref(DependencyBuild {
+                                        package_id: dep.id(),
+                                        input,
+                                        build_platform,
+                                        features: features.as_slice().into(),
+                                        workspace_packages: vec![cause],
+                                    });
+                                }
+                            }
                         }
                     }
                     map
@@ -1185,8 +1231,18 @@ impl<'g, 'b> ComputedMapBuild<'g, 'b> {
             // chunk's results into it. `reduce_with` adds to the first chunk's
             // map instead.
             .reduce_with(|mut acc, map| {
-                for (k, v) in map {
-                    acc.entry(k).or_default().merge(v);
+                for build in map {
+                    match acc.entry(build.key()) {
+                        Entry::Occupied(mut entry) => {
+                            entry
+                                .get_mut()
+                                .workspace_packages
+                                .extend(build.workspace_packages);
+                        }
+                        Entry::Vacant(entry) => {
+                            entry.insert_ref(build);
+                        }
+                    }
                 }
                 acc
             })
@@ -1218,20 +1274,33 @@ impl<'g, 'b> ComputedMapBuild<'g, 'b> {
             // Check the features for the simulated build to see if any further dependencies were
             // built with a different result and weren't included in the hakari map originally.
             for ((build_platform, dep_id), features) in self.simulate(map_build.builder, build) {
-                // This is "get or insert" because we could be adding whole new dependencies here
-                // rather than just new features to existing dependencies.
-                let v_mut = self.get_or_insert_mut(input, dep_id);
-
                 // Skip dependencies that the output already covers.
                 if map_build.is_settled(input, build_platform, dep_id, &features) {
                     continue;
                 }
 
-                let already_present = v_mut.contains(build_platform, &features);
-                if !already_present {
-                    // The feature list added by this dependency is non-unique.
-                    v_mut.mark_fixed_up(build_platform, features);
-                    add_extra.insert((input, dep_id));
+                let features: Box<[_]> = features.into_iter().collect();
+                // This could be a whole new dependency, rather than just new features for an
+                // existing one.
+                let key = DependencyBuildKey {
+                    package_id: dep_id,
+                    input,
+                    build_platform,
+                    features: &features,
+                };
+                match self.computed_map.entry(key) {
+                    Entry::Occupied(_) => {}
+                    Entry::Vacant(entry) => {
+                        // The feature list added by this dependency is non-unique.
+                        entry.insert_ref(DependencyBuild {
+                            package_id: dep_id,
+                            input,
+                            build_platform,
+                            features,
+                            workspace_packages: Vec::new(),
+                        });
+                        add_extra.insert((input, dep_id));
+                    }
                 }
             }
         }
@@ -1305,97 +1374,14 @@ impl<'g, 'b> ComputedMapBuild<'g, 'b> {
         built
     }
 
-    fn get(&self, input: InputPlatform, package_id: &'g PackageId) -> Option<&ComputedValue<'g>> {
-        self.computed_map.get(&(input, package_id))
-    }
-
-    fn get_or_insert_mut(
-        &mut self,
-        input: InputPlatform,
+    /// Returns all the ways that a dependency is built on an input platform.
+    fn builds_for(
+        &self,
         package_id: &'g PackageId,
-    ) -> &mut ComputedValue<'g> {
-        self.computed_map.entry((input, package_id)).or_default()
-    }
-
-    fn iter<'a>(
-        &'a self,
-    ) -> impl Iterator<Item = (InputPlatform, &'g PackageId, &'a ComputedValue<'g>)> + 'a {
+        input: InputPlatform,
+    ) -> id_ord_map::Range<'_, DependencyBuild<'g>> {
         self.computed_map
-            .iter()
-            .map(move |(&(input, package_id), v)| (input, package_id, v))
-    }
-}
-
-impl<'g> ComputedValue<'g> {
-    /// Returns both the inner maps along with the build platforms they represent.
-    pub fn inner_maps(&self) -> [(BuildPlatform, &ComputedInnerMap<'g>); 2] {
-        [
-            (BuildPlatform::Target, &self.target_inner),
-            (BuildPlatform::Host, &self.host_inner),
-        ]
-    }
-
-    /// Converts `self` into [`ComputedInnerMap`] instances, along with the build platforms they
-    /// represent.
-    pub fn into_inner_maps(self) -> [(BuildPlatform, ComputedInnerMap<'g>); 2] {
-        [
-            (BuildPlatform::Target, self.target_inner),
-            (BuildPlatform::Host, self.host_inner),
-        ]
-    }
-
-    /// Returns a reference to the inner map corresponding to the given build platform.
-    pub fn get_inner(&self, build_platform: BuildPlatform) -> &ComputedInnerMap<'g> {
-        match build_platform {
-            BuildPlatform::Target => &self.target_inner,
-            BuildPlatform::Host => &self.host_inner,
-        }
-    }
-
-    /// Returns a mutable reference to the inner map corresponding to the given build platform.
-    pub fn get_inner_mut(&mut self, build_platform: BuildPlatform) -> &mut ComputedInnerMap<'g> {
-        match build_platform {
-            BuildPlatform::Target => &mut self.target_inner,
-            BuildPlatform::Host => &mut self.host_inner,
-        }
-    }
-
-    /// Adds all the instances in `other` to `self`.
-    fn merge(&mut self, other: ComputedValue<'g>) {
-        for (features, details) in other.target_inner {
-            self.target_inner
-                .entry(features)
-                .or_default()
-                .extend(details);
-        }
-        for (features, details) in other.host_inner {
-            self.host_inner.entry(features).or_default().extend(details);
-        }
-    }
-
-    fn contains(&mut self, build_platform: BuildPlatform, features: &BTreeSet<&'g str>) -> bool {
-        self.get_inner(build_platform).contains_key(features)
-    }
-
-    fn insert(
-        &mut self,
-        build_platform: BuildPlatform,
-        features: BTreeSet<&'g str>,
-        package: PackageMetadata<'g>,
-        feature_filter: StandardFeatures,
-        include_dev: bool,
-    ) {
-        self.get_inner_mut(build_platform)
-            .entry(features)
-            .or_default()
-            .push(package, feature_filter, include_dev);
-    }
-
-    fn mark_fixed_up(&mut self, build_platform: BuildPlatform, features: BTreeSet<&'g str>) {
-        self.get_inner_mut(build_platform)
-            .entry(features)
-            .or_default()
-            .fixed_up = true;
+            .range_by(|key| (key.package_id, key.input).cmp(&(package_id, input)))
     }
 }
 
@@ -1495,44 +1481,54 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
         }
     }
 
+    /// Adds the features that need to be unified to the output.
+    ///
+    /// Each element of `dependencies` describes all the ways that one
+    /// dependency is built on one input platform.
     fn insert_all<'a>(
         &mut self,
-        values: impl IntoIterator<Item = (InputPlatform, &'g PackageId, &'a ComputedValue<'g>)>,
+        dependencies: impl IntoIterator<Item = id_ord_map::Range<'a, DependencyBuild<'g>>>,
         unify_target_host: UnifyTargetHostImpl,
     ) where
         'g: 'a,
     {
+        let output_single_feature = self.builder.output_single_feature;
+        let needs_lines = |builds: &[&DependencyBuild<'g>]| {
+            output_single_feature || !builds.iter().map(|build| &build.features).all_equal()
+        };
         let independent = match unify_target_host {
             UnifyTargetHostImpl::None => !resolver_unifies_target_and_host(self.builder.resolver),
             UnifyTargetHostImpl::UnifyIfBoth | UnifyTargetHostImpl::ReplicateTargetOnHost => false,
         };
-        for (input, dep_id, v) in values {
+
+        for builds in dependencies {
+            // `BuildPlatform::Target` is ordered before `BuildPlatform::Host`.
+            let builds: Vec<_> = builds.collect();
+            let (target, host) =
+                builds.split_at(builds.partition_point(|build| match build.build_platform {
+                    BuildPlatform::Target => true,
+                    BuildPlatform::Host => false,
+                }));
+
             if independent {
                 // `UnifyTargetHost::None` is set, and the resolver is version 2
                 // or 3, which keeps the target's features apart from the
                 // host's. So we decide separately whether this dependency needs
                 // a line for the target, and whether it needs one for the host.
-                for (build_platform, inner) in v.inner_maps() {
-                    let min_ways = if self.builder.output_single_feature {
-                        1
-                    } else {
-                        2
-                    };
-                    if inner.len() >= min_ways {
-                        self.insert_inner(input, build_platform, dep_id, inner);
-                    }
+                if needs_lines(target) {
+                    self.insert(BuildPlatform::Target, target);
+                }
+                if needs_lines(host) {
+                    self.insert(BuildPlatform::Host, host);
                 }
                 continue;
             }
 
-            let target = &v.target_inner;
-            let host = &v.host_inner;
-            let built_one_way = target.keys().chain(host.keys()).all_equal();
-            if built_one_way && !self.builder.output_single_feature {
+            if !needs_lines(&builds) {
                 continue;
             }
-            self.insert_inner(input, BuildPlatform::Target, dep_id, target);
-            self.insert_inner(input, BuildPlatform::Host, dep_id, host);
+            self.insert(BuildPlatform::Target, target);
+            self.insert(BuildPlatform::Host, host);
 
             // A dependency that's only built for the host is never added to the
             // target.
@@ -1542,37 +1538,30 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
                 UnifyTargetHostImpl::ReplicateTargetOnHost => !target.is_empty(),
             };
             if share {
-                self.insert_inner(input, BuildPlatform::Host, dep_id, target);
-                self.insert_inner(input, BuildPlatform::Target, dep_id, host);
+                self.insert(BuildPlatform::Host, target);
+                self.insert(BuildPlatform::Target, host);
             }
         }
     }
 
-    fn insert_inner(
-        &mut self,
-        input: InputPlatform,
-        build_platform: BuildPlatform,
-        package_id: &'g PackageId,
-        inner: &ComputedInnerMap<'g>,
-    ) {
-        if inner.is_empty() {
+    /// Adds a line for `build_platform` with all the features in `builds`,
+    /// which must be for the same dependency and input platform.
+    ///
+    /// `build_platform` can be different from the one that `builds` are for.
+    /// Does nothing if `builds` is empty.
+    fn insert(&mut self, build_platform: BuildPlatform, builds: &[&DependencyBuild<'g>]) {
+        let Some(&&DependencyBuild {
+            package_id, input, ..
+        }) = builds.first()
+        else {
             return;
-        }
+        };
         self.inserted_by.insert((input, build_platform, package_id));
-        let output_key = self.output_key(input, build_platform);
-        self.insert(
-            output_key,
-            package_id,
-            inner.keys().flat_map(|f| f.iter().copied()),
-        )
-    }
 
-    fn insert(
-        &mut self,
-        output_key: OutputKey,
-        package_id: &'g PackageId,
-        features: impl IntoIterator<Item = &'g str>,
-    ) {
+        let output_key = self.output_key(input, build_platform);
+        let features = builds
+            .iter()
+            .flat_map(|build| build.features.iter().copied());
         let map = self.output_map.entry(output_key).or_default();
         let graph = self.builder.graph();
         let (_, inner) = map.entry(package_id).or_insert_with(|| {

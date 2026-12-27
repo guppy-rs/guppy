@@ -38,7 +38,7 @@ pub struct HakariExplain<'g, 'a> {
     host_map: ExplainMap<'g, 'a>,
 }
 
-type ExplainMap<'g, 'a> = BTreeMap<&'a BTreeSet<&'g str>, ExplainInner<'g>>;
+type ExplainMap<'g, 'a> = BTreeMap<&'a [&'g str], ExplainInner<'g>>;
 
 #[derive(Clone, Debug, Default)]
 struct ExplainInner<'g> {
@@ -139,7 +139,7 @@ struct ExplainIntermediate<'g, 'a> {
     host_map: IntermediateMap<'g, 'a>,
 }
 
-type IntermediateMap<'g, 'a> = BTreeMap<&'a BTreeSet<&'g str>, IntermediateInner<'g>>;
+type IntermediateMap<'g, 'a> = BTreeMap<&'a [&'g str], IntermediateInner<'g>>;
 
 #[derive(Debug, Default)]
 struct IntermediateInner<'g> {
@@ -159,49 +159,30 @@ impl<'g, 'a> ExplainIntermediate<'g, 'a> {
         let mut host_map: IntermediateMap<'g, 'a> = BTreeMap::new();
 
         // Look at the computed map to figure out which packages are built.
-        let input_platforms = hakari
-            .builder
-            .platforms
-            .inputs()
-            .map(InputPlatform::Platform);
-        let platforms = std::iter::once(InputPlatform::Always).chain(input_platforms);
-        let map_keys = platforms.map(|platform| (platform, dep_id));
-
-        for (platform, package_id) in map_keys {
-            let computed_value = match hakari.computed_map.get(&(platform, package_id)) {
-                Some(v) => v,
-                None => continue,
+        for build in hakari
+            .computed_map
+            .range_by(|key| key.package_id.cmp(dep_id))
+        {
+            let map = match build.build_platform {
+                BuildPlatform::Target => &mut target_map,
+                BuildPlatform::Host => &mut host_map,
             };
+            let inner = map.entry(&*build.features).or_default();
 
-            for (build_platform, inner_map) in computed_value.inner_maps() {
-                let map = match build_platform {
-                    BuildPlatform::Target => &mut target_map,
-                    BuildPlatform::Host => &mut host_map,
-                };
+            for &(workspace_package, standard_features, include_dev) in &build.workspace_packages {
+                inner
+                    .workspace_packages
+                    .entry(workspace_package.id())
+                    .or_insert_with(|| IntermediateInnerValue {
+                        metadata: workspace_package,
+                        sets: BTreeSet::new(),
+                    })
+                    .sets
+                    .insert((include_dev, standard_features, build.input));
+            }
 
-                for (features, inner_value) in inner_map {
-                    for &(workspace_package, standard_features, include_dev) in
-                        &inner_value.workspace_packages
-                    {
-                        map.entry(features)
-                            .or_default()
-                            .workspace_packages
-                            .entry(workspace_package.id())
-                            .or_insert_with(|| IntermediateInnerValue {
-                                metadata: workspace_package,
-                                sets: BTreeSet::new(),
-                            })
-                            .sets
-                            .insert((include_dev, standard_features, platform));
-                    }
-
-                    if inner_value.fixed_up {
-                        map.entry(features)
-                            .or_default()
-                            .fixup_platforms
-                            .insert(platform);
-                    }
-                }
+            if build.fixed_up() {
+                inner.fixup_platforms.insert(build.input);
             }
         }
 
