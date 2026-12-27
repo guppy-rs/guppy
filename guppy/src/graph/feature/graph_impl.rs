@@ -15,7 +15,6 @@ use crate::{
     petgraph_support::{scc::Sccs, topo::TopoWithCycles},
     platform::{PlatformStatus, PlatformStatusImpl},
 };
-use ahash::AHashMap;
 use debug_ignore::DebugIgnore;
 use petgraph::{algo::has_path_connecting, prelude::*, visit::EdgeFiltered};
 use smallvec::SmallVec;
@@ -239,31 +238,19 @@ impl<'g> FeatureGraph<'g> {
         })
     }
 
-    fn metadata_impl(&self, feature_id: FeatureId<'g>) -> Option<&'g FeatureMetadataImpl> {
-        let feature_node = FeatureNode::from_id(self, feature_id)?;
-        self.metadata_impl_for_node(&feature_node)
-    }
-
     pub(in crate::graph) fn metadata_for_ix(
         &self,
         feature_ix: NodeIndex<FeatureIx>,
     ) -> FeatureMetadata<'g> {
-        self.metadata_for_node(self.dep_graph()[feature_ix])
-            .expect("valid feature ix")
-    }
-
-    pub(super) fn metadata_for_node(&self, node: FeatureNode) -> Option<FeatureMetadata<'g>> {
-        let inner = self.metadata_impl_for_node(&node)?;
-        Some(FeatureMetadata {
+        FeatureMetadata {
             graph: DebugIgnore(*self),
-            node,
-            inner,
-        })
+            node: self.dep_graph()[feature_ix],
+            feature_ix,
+        }
     }
 
-    #[inline]
-    fn metadata_impl_for_node(&self, node: &FeatureNode) -> Option<&'g FeatureMetadataImpl> {
-        self.inner.map.get(node)
+    pub(in crate::graph) fn feature_ix_for_node(&self, node: &FeatureNode) -> NodeIndex<FeatureIx> {
+        node.feature_ix(self.package_graph, &self.inner.base_ixs)
     }
 
     pub(super) fn dep_graph(&self) -> &'g FeaturePetgraph {
@@ -415,10 +402,9 @@ impl<'g> FeatureGraph<'g> {
         &self,
         feature_id: FeatureId<'g>,
     ) -> Result<NodeIndex<FeatureIx>, Error> {
-        let metadata = self
-            .metadata_impl(feature_id)
+        let feature_node = FeatureNode::from_id(self, feature_id)
             .ok_or_else(|| Error::unknown_feature_id(feature_id))?;
-        Ok(metadata.feature_ix)
+        Ok(self.feature_ix_for_node(&feature_node))
     }
 }
 
@@ -614,7 +600,7 @@ impl fmt::Display for FeatureLabel<'_> {
 pub struct FeatureMetadata<'g> {
     graph: DebugIgnore<FeatureGraph<'g>>,
     node: FeatureNode,
-    inner: &'g FeatureMetadataImpl,
+    feature_ix: NodeIndex<FeatureIx>,
 }
 
 assert_covariant!(FeatureMetadata);
@@ -651,7 +637,7 @@ impl<'g> FeatureMetadata<'g> {
 
     #[inline]
     pub(in crate::graph) fn feature_ix(&self) -> NodeIndex<FeatureIx> {
-        self.inner.feature_ix
+        self.feature_ix
     }
 }
 
@@ -669,7 +655,6 @@ pub(in crate::graph) struct FeatureGraphImpl {
     pub(super) graph: FeaturePetgraph,
     // base ixs consists of the base (start) feature indexes for each package.
     pub(super) base_ixs: Vec<NodeIndex<FeatureIx>>,
-    pub(super) map: AHashMap<FeatureNode, FeatureMetadataImpl>,
     pub(super) warnings: Vec<FeatureGraphWarning>,
     // The strongly connected components of the feature graph. Computed on demand.
     pub(super) sccs: OnceLock<Sccs<FeatureIx>>,
@@ -737,8 +722,8 @@ impl FeatureGraphImpl {
 #[derive(Copy, Clone)]
 pub struct ConditionalLink<'g> {
     graph: DebugIgnore<FeatureGraph<'g>>,
-    from: &'g FeatureMetadataImpl,
-    to: &'g FeatureMetadataImpl,
+    from_ix: NodeIndex<FeatureIx>,
+    to_ix: NodeIndex<FeatureIx>,
     edge_ix: EdgeIndex<FeatureIx>,
     inner: &'g ConditionalLinkImpl,
 }
@@ -754,15 +739,10 @@ impl<'g> ConditionalLink<'g> {
         edge_ix: EdgeIndex<FeatureIx>,
         inner: &'g ConditionalLinkImpl,
     ) -> Self {
-        let dep_graph = graph.dep_graph();
         Self {
             graph: DebugIgnore(graph),
-            from: graph
-                .metadata_impl_for_node(&dep_graph[source_ix])
-                .expect("valid source ix"),
-            to: graph
-                .metadata_impl_for_node(&dep_graph[target_ix])
-                .expect("valid target ix"),
+            from_ix: source_ix,
+            to_ix: target_ix,
             edge_ix,
             inner,
         }
@@ -770,20 +750,12 @@ impl<'g> ConditionalLink<'g> {
 
     /// Returns the feature which depends on the `to` feature.
     pub fn from(&self) -> FeatureMetadata<'g> {
-        FeatureMetadata {
-            graph: DebugIgnore(self.graph.0),
-            node: self.graph.dep_graph()[self.from.feature_ix],
-            inner: self.from,
-        }
+        self.graph.metadata_for_ix(self.from_ix)
     }
 
     /// Returns the feature which is depended on by the `from` feature.
     pub fn to(&self) -> FeatureMetadata<'g> {
-        FeatureMetadata {
-            graph: DebugIgnore(self.graph.0),
-            node: self.graph.dep_graph()[self.to.feature_ix],
-            inner: self.to,
-        }
+        self.graph.metadata_for_ix(self.to_ix)
     }
 
     /// Returns the endpoints as a pair of features `(from, to)`.
@@ -981,7 +953,7 @@ impl fmt::Debug for ConditionalLink<'_> {
 // ---
 
 /// A combination of a package ID and a feature name, forming a node in a `FeatureGraph`.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::graph) struct FeatureNode {
     package_ix: NodeIndex<PackageIx>,
     feature_idx: FeatureIndexInPackage,
@@ -1034,6 +1006,18 @@ impl FeatureNode {
 
     pub(in crate::graph) fn package_ix(&self) -> NodeIndex<PackageIx> {
         self.package_ix
+    }
+
+    pub(super) fn feature_ix(
+        &self,
+        package_graph: &PackageGraph,
+        base_ixs: &[NodeIndex<FeatureIx>],
+    ) -> NodeIndex<FeatureIx> {
+        let base_ix = base_ixs[self.package_ix.index()];
+        let offset = package_graph
+            .metadata_for_ix(self.package_ix)
+            .feature_idx_to_offset(self.feature_idx);
+        NodeIndex::new(base_ix.index() + offset)
     }
 }
 
@@ -1319,12 +1303,6 @@ impl PackageEdgeIxs {
     pub(super) fn iter(&self) -> impl ExactSizeIterator<Item = EdgeIndex<PackageIx>> + '_ {
         self.0.iter().copied()
     }
-}
-
-/// Metadata for a particular feature node.
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub(super) struct FeatureMetadataImpl {
-    pub(super) feature_ix: NodeIndex<FeatureIx>,
 }
 
 /// The kind of a particular feature within a package.
