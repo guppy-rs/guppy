@@ -2921,14 +2921,24 @@ dependencies = [
 
 [[package]]
 name = "iddqd"
-version = "0.5.0"
+version = "0.5.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c9c6a3a37e36cfd4170bf01265cb987a40993369198fb072c1a0041c0cc485cf"
+checksum = "3cfc35125c0843d83d6cf183c00c120b069618e386eb09233205cc76e3007d2a"
 dependencies = [
  "allocator-api2",
  "equivalent",
  "foldhash 0.2.0",
  "hashbrown 0.17.1",
+ "iddqd-btree",
+]
+
+[[package]]
+name = "iddqd-btree"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ebf7b97eab39f3b48220c3a0337abffb642cc432f2065a719e1ea79cd2be5449"
+dependencies = [
+ "allocator-api2",
 ]
 
 [[package]]
