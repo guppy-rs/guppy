@@ -19,6 +19,21 @@ fn duplicate_workspace_names() {
 }
 
 #[test]
+fn duplicate_package_ids() {
+    let mut metadata: Metadata = serde_json::from_str(JsonFixture::metadata1().json())
+        .expect("parsing metadata JSON should succeed");
+    let package = metadata.packages[0].clone();
+    let package_id = package.id.clone();
+    metadata.packages.push(package);
+
+    let json = serde_json::to_string(&metadata).expect("serializing worked");
+    assert_invalid(
+        &json,
+        &format!("package ID '{package_id}' is listed more than once"),
+    );
+}
+
+#[test]
 fn invalid_default_member() {
     assert_invalid(
         include_str!("../../../fixtures/invalid/invalid_default_member.json"),

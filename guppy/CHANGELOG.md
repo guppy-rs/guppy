@@ -3,6 +3,10 @@
 <!-- next-header -->
 ## Unreleased - ReleaseDate
 
+### Changed
+
+- `PackageGraph` construction now returns an error if a package ID is listed more than once in the metadata. Previously, this was accepted, and produced an inconsistent graph. (Cargo never generates metadata like this.)
+
 ## [0.19.2] - 2026-12-26
 
 This release makes guppy match Cargo more closely, both for platform-specific dependencies and for dev-dependencies in `CargoSet`. It also fixes incorrect results for package and feature sets that contain only part of a dependency cycle. If you turn off debug assertions through `RUSTFLAGS`, you'll need to call the new `Platform::set_debug_assertions` method.

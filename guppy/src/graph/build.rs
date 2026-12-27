@@ -23,7 +23,7 @@ use semver::Version;
 use smallvec::SmallVec;
 use std::{
     cell::RefCell,
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, HashSet, hash_map::Entry},
     rc::Rc,
     sync::OnceLock,
 };
@@ -196,10 +196,22 @@ impl<'a> GraphBuildState<'a> {
             .sum::<usize>();
 
         let mut dep_graph = Graph::with_capacity(packages.len(), edge_count);
-        let all_package_data: AHashMap<_, _> = packages
-            .iter_mut()
-            .map(|package| PackageDataValue::new(package, &mut dep_graph))
-            .collect::<Result<_, _>>()?;
+        let mut all_package_data = AHashMap::with_capacity(packages.len());
+        for package in packages {
+            let (package_id, package_data) = PackageDataValue::new(package, &mut dep_graph)?;
+            match all_package_data.entry(package_id) {
+                Entry::Vacant(vacant) => {
+                    vacant.insert(package_data);
+                }
+                Entry::Occupied(occupied) => {
+                    return Err(Error::PackageGraphConstructError(format!(
+                        "package ID '{}' is listed more than once",
+                        occupied.key()
+                    ))
+                    .into());
+                }
+            }
+        }
 
         // While it is possible to have duplicate names so the hash map is smaller, just make this
         // as big as package_data.
