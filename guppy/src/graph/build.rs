@@ -317,6 +317,14 @@ impl<'a> GraphBuildState<'a> {
                 .update_edge(package_data.package_ix, dep_data.package_ix, link);
         }
 
+        let is_proc_macro = match build_targets.get(&OwnedBuildTargetId::Library) {
+            Some(target) => match &target.kind {
+                BuildTargetKindImpl::ProcMacro => true,
+                BuildTargetKindImpl::LibraryOrExample(_) | BuildTargetKindImpl::Binary => false,
+            },
+            None => false,
+        };
+        let has_build_script = build_targets.contains_key(&OwnedBuildTargetId::BuildScript);
         let has_default_feature = package.features.contains_key("default");
 
         // Optional dependencies could in principle be computed by looking at the edges out of this
@@ -406,6 +414,8 @@ impl<'a> GraphBuildState<'a> {
                 package_ix: package_data.package_ix,
                 source,
                 build_targets,
+                is_proc_macro,
+                has_build_script,
                 has_default_feature,
             },
         ))
