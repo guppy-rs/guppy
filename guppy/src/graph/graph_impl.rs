@@ -1132,7 +1132,6 @@ impl<'g> PackageMetadata<'g> {
         }
     }
 
-    #[allow(dead_code)]
     pub(super) fn all_feature_nodes(&self) -> impl Iterator<Item = FeatureNode> + 'g + use<'g> {
         let package_ix = self.package_ix();
         iter::once(FeatureNode::new(
@@ -1164,23 +1163,6 @@ impl<'g> PackageMetadata<'g> {
                     FeatureIndexInPackage::Named(idx),
                     feature.as_ref(),
                     deps.as_slice(),
-                )
-            })
-    }
-
-    pub(super) fn optional_deps_full(
-        &self,
-    ) -> impl Iterator<Item = (FeatureIndexInPackage, &'g str)> + 'g + use<'g> {
-        self.inner
-            .optional_deps
-            .iter()
-            // IndexMap is documented to use indexes 0..n without holes, so this enumerate()
-            // is correct.
-            .enumerate()
-            .map(|(idx, dep_name)| {
-                (
-                    FeatureIndexInPackage::OptionalDependency(idx),
-                    dep_name.as_ref(),
                 )
             })
     }

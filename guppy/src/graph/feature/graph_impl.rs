@@ -1056,26 +1056,6 @@ impl FeatureNode {
         ))
     }
 
-    pub(super) fn named_features(package: PackageMetadata<'_>) -> impl Iterator<Item = Self> + '_ {
-        let package_ix = package.package_ix();
-        package
-            .named_features_full()
-            .map(move |(feature_idx, _, _)| Self {
-                package_ix,
-                feature_idx,
-            })
-    }
-
-    pub(super) fn optional_deps(package: PackageMetadata<'_>) -> impl Iterator<Item = Self> + '_ {
-        let package_ix = package.package_ix();
-        package
-            .optional_deps_full()
-            .map(move |(feature_idx, _)| Self {
-                package_ix,
-                feature_idx,
-            })
-    }
-
     pub(in crate::graph) fn package_ix(&self) -> NodeIndex<PackageIx> {
         self.package_ix
     }
