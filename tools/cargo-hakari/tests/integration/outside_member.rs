@@ -4,6 +4,7 @@
 use crate::helpers::{cargo_hakari, temp_workspace};
 use camino::Utf8Path;
 use camino_tempfile::Utf8TempDir;
+use snapbox::str;
 use std::fs;
 
 const HAKARI_TOML: &str = r#"
@@ -266,6 +267,62 @@ fn outside_root_workspace_hack_generate_and_manage_deps() {
         .args(["manage-deps", "--dry-run"])
         .assert()
         .code(0);
+}
+
+// `app` has `publish = false`, so `cargo publish` always fails without using
+// the network, and hakari restores the dependency that it removed.
+#[test]
+fn publish_restores_dependency_outside_workspace_root() {
+    const APP_TOML: &str = r#"
+[package]
+name = "app"
+version = "0.1.0"
+edition = "2021"
+publish = false
+workspace = "../../root"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../root/workspace-hack" }
+"#;
+    let base_dir = temp_workspace(&[
+        (
+            "root/Cargo.toml",
+            r#"
+[workspace]
+resolver = "2"
+members = ["../packages/app", "workspace-hack"]
+"#,
+        ),
+        ("root/.config/hakari.toml", HAKARI_TOML),
+        (
+            "root/workspace-hack/Cargo.toml",
+            r#"
+[package]
+name = "workspace-hack"
+version = "0.1.0"
+edition = "2021"
+publish = false
+"#,
+        ),
+        ("root/workspace-hack/src/lib.rs", ""),
+        ("packages/app/Cargo.toml", APP_TOML),
+        ("packages/app/src/lib.rs", ""),
+    ]);
+    let root = base_dir.path();
+
+    cargo_hakari(&root.join("root"))
+        .args(["publish", "-p", "app", "--dry-run"])
+        .assert()
+        .code(1)
+        .stderr_eq(str![[r#"
+info: removing dependency from app to workspace-hack
+...
+error: `app` cannot be published.
+...
+"#]]);
+
+    let contents = fs::read_to_string(root.join("packages/app/Cargo.toml")).expect("read manifest");
+    assert_eq!(contents, APP_TOML, "the dependency is restored");
 }
 
 #[cfg(unix)]
