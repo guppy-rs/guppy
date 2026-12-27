@@ -20,44 +20,31 @@
 //! The edge is followed if the visitor accepts either half.
 
 use crate::graph::{
-    DependencyDirection, FeatureIx, PackageIx,
+    DependencyDirection, FeatureIx,
     feature::{ConditionalLink, EdgeLinks, FeatureEdgeReference},
 };
-use ahash::AHashMap;
 use indexmap::IndexSet;
-use petgraph::graph::{EdgeIndex, NodeIndex};
-use smallvec::SmallVec;
+use petgraph::graph::NodeIndex;
 
-/// Data structure that tracks pairs of package indexes that form weak dependencies.
+/// Data structure that tracks `dep:foo` nodes that release weak edges.
 #[derive(Clone, Debug)]
 pub(super) struct WeakDependencies {
-    ixs: IndexSet<EdgeIndex<PackageIx>>,
-    // A map of dep:foo node to the weak indexes it releases when reached.
-    by_optional_dependency: AHashMap<NodeIndex<FeatureIx>, SmallVec<[WeakIndex; 1]>>,
+    // The weak index for a node is its position in this set.
+    optional_dependency_ixs: IndexSet<NodeIndex<FeatureIx>>,
 }
 
 impl WeakDependencies {
     pub(super) fn new() -> Self {
         Self {
-            ixs: IndexSet::new(),
-            by_optional_dependency: AHashMap::new(),
+            optional_dependency_ixs: IndexSet::new(),
         }
     }
 
-    pub(super) fn insert(
-        &mut self,
-        edge_ix: EdgeIndex<PackageIx>,
-        optional_dependency_ix: NodeIndex<FeatureIx>,
-    ) -> WeakIndex {
-        let (index, inserted) = self.ixs.insert_full(edge_ix);
-        let index = WeakIndex(index);
-        if inserted {
-            self.by_optional_dependency
-                .entry(optional_dependency_ix)
-                .or_default()
-                .push(index);
-        }
-        index
+    pub(super) fn insert(&mut self, optional_dependency_ix: NodeIndex<FeatureIx>) -> WeakIndex {
+        let (index, _) = self
+            .optional_dependency_ixs
+            .insert_full(optional_dependency_ix);
+        WeakIndex(index)
     }
 }
 
@@ -78,9 +65,9 @@ enum WeakBuffers<'g, 'a> {
     ///
     /// A buffer is released when the traversal discovers `dep:foo`, which is
     /// when the dependent activates `foo`'s optional declarations.
-    PerPackageEdge {
-        /// The weak dependencies that map a `dep:foo` node back to the indexes
-        /// it releases.
+    PerOptionalDependency {
+        /// The weak dependencies that map a `dep:foo` node back to the index it
+        /// releases.
         deps: &'a WeakDependencies,
 
         /// A buffer for each weak index.
@@ -105,10 +92,10 @@ where
     ) -> Self {
         let buffers = match direction {
             DependencyDirection::Forward => {
-                let len = deps.ixs.len();
+                let len = deps.optional_dependency_ixs.len();
                 let mut states = Vec::with_capacity(len);
                 states.resize_with(len, || SingleBufferState::Buffered(SingleBufferVec::new()));
-                WeakBuffers::PerPackageEdge { deps, states }
+                WeakBuffers::PerOptionalDependency { deps, states }
             }
             DependencyDirection::Reverse => WeakBuffers::Unbuffered,
         };
@@ -140,13 +127,15 @@ where
                 // before pushing a target.
                 let required_accepted = required.is_some_and(|required| (self.accept_fn)(required));
                 let optional_accepted = match &mut self.buffers {
-                    WeakBuffers::PerPackageEdge { deps: _, states } => match &mut states[index.0] {
-                        SingleBufferState::Buffered(buffer) => {
-                            buffer.push((optional, edge_ref));
-                            false
+                    WeakBuffers::PerOptionalDependency { deps: _, states } => {
+                        match &mut states[index.0] {
+                            SingleBufferState::Buffered(buffer) => {
+                                buffer.push((optional, edge_ref));
+                                false
+                            }
+                            SingleBufferState::Released => (self.accept_fn)(optional),
                         }
-                        SingleBufferState::Released => (self.accept_fn)(optional),
-                    },
+                    }
                     WeakBuffers::Unbuffered => (self.accept_fn)(optional),
                 };
                 required_accepted || optional_accepted
@@ -162,43 +151,32 @@ where
         feature_ix: NodeIndex<FeatureIx>,
     ) -> Vec<FeatureEdgeReference<'g>> {
         let (deps, states) = match &mut self.buffers {
-            WeakBuffers::PerPackageEdge { deps, states } => (*deps, states),
+            WeakBuffers::PerOptionalDependency { deps, states } => (*deps, states),
             WeakBuffers::Unbuffered => return Vec::new(),
         };
-        let Some(weak_indexes) = deps.by_optional_dependency.get(&feature_ix) else {
+        let Some(index) = deps.optional_dependency_ixs.get_index_of(&feature_ix) else {
             return Vec::new();
         };
 
-        release_buffers(states, weak_indexes, &mut self.accept_fn)
-    }
-}
-
-fn release_buffers<'g, F>(
-    states: &mut [SingleBufferState<'g>],
-    weak_indexes: &[WeakIndex],
-    accept_fn: &mut F,
-) -> Vec<FeatureEdgeReference<'g>>
-where
-    F: FnMut(ConditionalLink<'g>) -> bool,
-{
-    let mut released = Vec::new();
-    for weak_index in weak_indexes {
-        match std::mem::replace(&mut states[weak_index.0], SingleBufferState::Released) {
+        match std::mem::replace(&mut states[index], SingleBufferState::Released) {
             SingleBufferState::Buffered(buffer) => {
                 // Transition from buffered to released.
-                released.extend(buffer.into_iter().filter_map(|(link, edge_ref)| {
-                    // Filter buffered links.
-                    accept_fn(link).then_some(edge_ref)
-                }));
+                buffer
+                    .into_iter()
+                    .filter_map(|(link, edge_ref)| {
+                        // Filter buffered links.
+                        (self.accept_fn)(link).then_some(edge_ref)
+                    })
+                    .collect()
             }
             SingleBufferState::Released => {
                 // This should never happen, since nodes are discovered at
                 // most once.
-                debug_assert!(false, "weak index {weak_index:?} is released once");
+                debug_assert!(false, "weak index {index} is released once");
+                Vec::new()
             }
         }
     }
-    released
 }
 
 /// Buffer state for a single weak index in an in-progress resolver.
