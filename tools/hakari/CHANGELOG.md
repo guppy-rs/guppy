@@ -58,6 +58,25 @@ may need to regenerate your workspace-hack.
     index, use the new `Hakari::input_platform` and `Hakari::output_triple`
     methods instead of `HakariBuilder::platforms().nth(idx)`.
 
+- In `internals`, `ComputedMap` is now a flat `iddqd::IdOrdMap` of
+  `DependencyBuild` values, one for each way that a dependency is built on each
+  input platform. It is ordered by dependency first, rather than by platform.
+  `ComputedValue`, `ComputedInnerMap` and `ComputedInnerValue` have been removed,
+  and `fixed_up` is now a method.
+
+  To get all the builds for a dependency on an input platform, use a range query.
+  (For every input platform, use `|key| key.package_id.cmp(package_id)`.)
+
+  ```rust
+  // Before
+  hakari.computed_map.get(&(input, package_id));
+
+  // After
+  hakari
+      .computed_map
+      .range_by(|key| (key.package_id, key.input).cmp(&(package_id, input)));
+  ```
+
 - `HakariBuilder::to_summary` and `HakariBuilderSummary::new` now return a
   `HakariBuilderSummary` rather than a `Result`, since they can't fail. For the
   same reason, `TomlOutError::Platform` has been removed.
