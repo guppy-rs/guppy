@@ -1397,189 +1397,6 @@ impl<'g> ComputedValue<'g> {
             .or_default()
             .fixed_up = true;
     }
-
-    fn describe<'a>(&'a self) -> ValueDescribe<'g, 'a> {
-        match (self.target_inner.len(), self.host_inner.len()) {
-            (0, 0) => ValueDescribe::None,
-            (0, 1) => ValueDescribe::SingleHost(&self.host_inner),
-            (1, 0) => ValueDescribe::SingleTarget(&self.target_inner),
-            (1, 1) => {
-                let target_features = self.target_inner.keys().next().expect("1 element");
-                let host_features = self.host_inner.keys().next().expect("1 element");
-                if target_features == host_features {
-                    ValueDescribe::SingleMatchingBoth {
-                        target_inner: &self.target_inner,
-                        host_inner: &self.host_inner,
-                    }
-                } else {
-                    ValueDescribe::SingleNonMatchingBoth {
-                        target_inner: &self.target_inner,
-                        host_inner: &self.host_inner,
-                    }
-                }
-            }
-            (_m, 0) => ValueDescribe::MultiTarget(&self.target_inner),
-            (_m, 1) => ValueDescribe::MultiTargetSingleHost {
-                target_inner: &self.target_inner,
-                host_inner: &self.host_inner,
-            },
-            (0, _n) => ValueDescribe::MultiHost(&self.host_inner),
-            (1, _n) => ValueDescribe::MultiHostSingleTarget {
-                target_inner: &self.target_inner,
-                host_inner: &self.host_inner,
-            },
-            (_m, _n) => ValueDescribe::MultiBoth {
-                target_inner: &self.target_inner,
-                host_inner: &self.host_inner,
-            },
-        }
-    }
-}
-
-#[derive(Copy, Clone, Debug)]
-enum ValueDescribe<'g, 'a> {
-    None,
-    SingleTarget(&'a ComputedInnerMap<'g>),
-    SingleHost(&'a ComputedInnerMap<'g>),
-    MultiTarget(&'a ComputedInnerMap<'g>),
-    MultiHost(&'a ComputedInnerMap<'g>),
-    SingleMatchingBoth {
-        target_inner: &'a ComputedInnerMap<'g>,
-        host_inner: &'a ComputedInnerMap<'g>,
-    },
-    SingleNonMatchingBoth {
-        target_inner: &'a ComputedInnerMap<'g>,
-        host_inner: &'a ComputedInnerMap<'g>,
-    },
-    MultiTargetSingleHost {
-        target_inner: &'a ComputedInnerMap<'g>,
-        host_inner: &'a ComputedInnerMap<'g>,
-    },
-    MultiHostSingleTarget {
-        target_inner: &'a ComputedInnerMap<'g>,
-        host_inner: &'a ComputedInnerMap<'g>,
-    },
-    MultiBoth {
-        target_inner: &'a ComputedInnerMap<'g>,
-        host_inner: &'a ComputedInnerMap<'g>,
-    },
-}
-
-impl<'g, 'a> ValueDescribe<'g, 'a> {
-    #[allow(dead_code)]
-    fn description(self) -> &'static str {
-        match self {
-            ValueDescribe::None => "None",
-            ValueDescribe::SingleTarget(_) => "SingleTarget",
-            ValueDescribe::SingleHost(_) => "SingleHost",
-            ValueDescribe::MultiTarget(_) => "MultiTarget",
-            ValueDescribe::MultiHost(_) => "MultiHost",
-            ValueDescribe::SingleMatchingBoth { .. } => "SingleMatchingBoth",
-            ValueDescribe::SingleNonMatchingBoth { .. } => "SingleNonMatchingBoth",
-            ValueDescribe::MultiTargetSingleHost { .. } => "MultiTargetSingleHost",
-            ValueDescribe::MultiHostSingleTarget { .. } => "MultiHostSingleTarget",
-            ValueDescribe::MultiBoth { .. } => "MultiBoth",
-        }
-    }
-
-    fn insert(
-        self,
-        output_single_feature: bool,
-        unify_target_host: UnifyTargetHostImpl,
-        mut insert_cb: impl FnMut(BuildPlatform, &'a ComputedInnerMap<'g>),
-    ) {
-        use BuildPlatform::*;
-
-        match self {
-            ValueDescribe::None => {
-                // Empty, ignore. (This should probably never happen anyway.)
-            }
-            ValueDescribe::SingleTarget(target_inner) => {
-                // Just one way to unify these.
-                if output_single_feature {
-                    insert_cb(Target, target_inner);
-                    if unify_target_host == UnifyTargetHostImpl::ReplicateTargetOnHost {
-                        insert_cb(Host, target_inner);
-                    }
-                }
-            }
-            ValueDescribe::SingleHost(host_inner) => {
-                // Just one way to unify other.
-                if output_single_feature {
-                    insert_cb(Host, host_inner);
-                }
-            }
-            ValueDescribe::MultiTarget(target_inner) => {
-                // Unify features for target.
-                insert_cb(Target, target_inner);
-                if unify_target_host == UnifyTargetHostImpl::ReplicateTargetOnHost {
-                    insert_cb(Host, target_inner);
-                }
-            }
-            ValueDescribe::MultiHost(host_inner) => {
-                // Unify features for host.
-                insert_cb(Host, host_inner);
-            }
-            ValueDescribe::SingleMatchingBoth {
-                target_inner,
-                host_inner,
-            } => {
-                // Just one way to unify across both.
-                if output_single_feature {
-                    insert_cb(Target, target_inner);
-                    insert_cb(Host, host_inner);
-                }
-            }
-            ValueDescribe::SingleNonMatchingBoth {
-                target_inner,
-                host_inner,
-            } => {
-                // Unify features for both across both.
-                insert_cb(Target, target_inner);
-                insert_cb(Host, host_inner);
-                if unify_target_host != UnifyTargetHostImpl::None {
-                    insert_cb(Target, host_inner);
-                    insert_cb(Host, target_inner);
-                }
-            }
-            ValueDescribe::MultiTargetSingleHost {
-                target_inner,
-                host_inner,
-            } => {
-                // Unify features for both across both.
-                insert_cb(Target, target_inner);
-                insert_cb(Host, host_inner);
-                if unify_target_host != UnifyTargetHostImpl::None {
-                    insert_cb(Target, host_inner);
-                    insert_cb(Host, target_inner);
-                }
-            }
-            ValueDescribe::MultiHostSingleTarget {
-                target_inner,
-                host_inner,
-            } => {
-                // Unify features for both across both.
-                insert_cb(Target, target_inner);
-                insert_cb(Host, host_inner);
-                if unify_target_host != UnifyTargetHostImpl::None {
-                    insert_cb(Target, host_inner);
-                    insert_cb(Host, target_inner);
-                }
-            }
-            ValueDescribe::MultiBoth {
-                target_inner,
-                host_inner,
-            } => {
-                // Unify features for both across both.
-                insert_cb(Target, target_inner);
-                insert_cb(Host, host_inner);
-                if unify_target_host != UnifyTargetHostImpl::None {
-                    insert_cb(Target, host_inner);
-                    insert_cb(Host, target_inner);
-                }
-            }
-        }
-    }
 }
 
 /// How hakari simulates a build of a workspace package.
@@ -1708,14 +1525,26 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
                 continue;
             }
 
-            let describe = v.describe();
-            describe.insert(
-                self.builder.output_single_feature,
-                unify_target_host,
-                |build_platform, inner| {
-                    self.insert_inner(input, build_platform, dep_id, inner);
-                },
-            );
+            let target = &v.target_inner;
+            let host = &v.host_inner;
+            let built_one_way = target.keys().chain(host.keys()).all_equal();
+            if built_one_way && !self.builder.output_single_feature {
+                continue;
+            }
+            self.insert_inner(input, BuildPlatform::Target, dep_id, target);
+            self.insert_inner(input, BuildPlatform::Host, dep_id, host);
+
+            // A dependency that's only built for the host is never added to the
+            // target.
+            let share = match unify_target_host {
+                UnifyTargetHostImpl::None => false,
+                UnifyTargetHostImpl::UnifyIfBoth => !target.is_empty() && !host.is_empty(),
+                UnifyTargetHostImpl::ReplicateTargetOnHost => !target.is_empty(),
+            };
+            if share {
+                self.insert_inner(input, BuildPlatform::Host, dep_id, target);
+                self.insert_inner(input, BuildPlatform::Target, dep_id, host);
+            }
         }
     }
 
@@ -1726,6 +1555,9 @@ impl<'g, 'b> OutputMapBuild<'g, 'b> {
         package_id: &'g PackageId,
         inner: &ComputedInnerMap<'g>,
     ) {
+        if inner.is_empty() {
+            return;
+        }
         self.inserted_by.insert((input, build_platform, package_id));
         let output_key = self.output_key(input, build_platform);
         self.insert(
