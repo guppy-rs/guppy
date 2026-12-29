@@ -106,6 +106,10 @@ cargo hakari manage-deps
 <img src="https://user-images.githubusercontent.com/180618/135725773-c71fc4cd-8b7d-4a8e-b97c-d84a2b3b3662.png">
 </p>
 
+On Rust 1.100 and above, Cargo may now warn that the workspace-hack is an
+unused dependency. To fix this, see [Silence unused dependency
+warnings](#3-silence-unused-dependency-warnings) below.
+
 ### Making hakari work well
 
 These are things that are not absolutely necessary to do, but will make `cargo hakari` work
@@ -139,7 +143,30 @@ For an example, see [this GitHub action used by
 All `cargo hakari` commands take a `--quiet` option to suppress output, though showing diff
 output in CI is often useful.
 
-#### 3\. Consider a `[patch]` directive
+#### 3\. Silence unused dependency warnings
+
+Rust 1.100 and above warn about dependencies that a package’s code never
+refers to. This includes the workspace-hack. To silence the warning, add
+this line to each package that depends on the workspace-hack, replacing
+`my_workspace_hack` with the name of your crate:
+
+````rust,ignore
+use my_workspace_hack as _;
+````
+
+If a package has both a library and a binary, the line is only needed in one
+of them. `cargo hakari manage-deps` doesn’t add this line for you.
+
+The workspace-hack’s own dependencies are also unused. `cargo hakari init`
+turns the lint off for new workspace-hacks. If yours was created by an older
+version of cargo-hakari, add this to its `Cargo.toml`, outside the `HAKARI SECTION` comments:
+
+````toml
+[lints.cargo]
+unused_dependencies = "allow"
+````
+
+#### 4\. Consider a `[patch]` directive
 
 If your workspace is depended on as a Git or path dependency, it is **strongly recommended**
 that you follow the instructions in the [`[patch]` directive
