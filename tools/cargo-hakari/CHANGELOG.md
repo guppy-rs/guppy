@@ -5,6 +5,8 @@ All notable changes to this project will be documented in this file.
 <!-- next-header -->
 ## Unreleased - ReleaseDate
 
+## [0.9.40] - 2026-12-29
+
 `platforms` in `hakari.toml` can now have custom `--cfg` flags and target
 features, and this release fixes several bugs in the generated workspace-hack.
 If you run `cargo hakari generate --diff` in CI, it may fail until you
@@ -590,6 +592,7 @@ This was tagged, but never released due to
 Initial release.
 
 <!-- next-url -->
+[0.9.40]: https://github.com/guppy-rs/guppy/releases/tag/cargo-hakari-0.9.40
 [0.9.39]: https://github.com/guppy-rs/guppy/releases/tag/cargo-hakari-0.9.39
 [0.9.38]: https://github.com/guppy-rs/guppy/releases/tag/cargo-hakari-0.9.38
 [0.9.37]: https://github.com/guppy-rs/guppy/releases/tag/cargo-hakari-0.9.37
