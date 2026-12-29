@@ -3,6 +3,8 @@
 <!-- next-header -->
 ## Unreleased - ReleaseDate
 
+## [0.19.3] - 2026-12-29
+
 ### Changed
 
 - `PackageGraph` construction now returns an error if a package ID is listed more than once in the metadata. Previously, this was accepted, and produced an inconsistent graph. (Cargo never generates metadata like this.)
@@ -1365,6 +1367,7 @@ lazy_static = "0.2"
 - Initial release.
 
 <!-- next-url -->
+[0.19.3]: https://github.com/guppy-rs/guppy/releases/tag/guppy-0.19.3
 [0.19.2]: https://github.com/guppy-rs/guppy/releases/tag/guppy-0.19.2
 [0.19.1]: https://github.com/guppy-rs/guppy/releases/tag/guppy-0.19.1
 [0.19.0]: https://github.com/guppy-rs/guppy/releases/tag/guppy-0.19.0
