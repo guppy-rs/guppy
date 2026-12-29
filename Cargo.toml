@@ -51,7 +51,7 @@ guppy = { version = "0.19.3", path = "guppy" }
 guppy-cmdlib = { path = "guppy-cmdlib" }
 guppy-summaries = { version = "0.8.0", path = "guppy-summaries" }
 guppy-workspace-hack = "0.1.0"
-hakari = { version = "0.18.0", path = "tools/hakari" }
+hakari = { version = "0.19.0", path = "tools/hakari" }
 iddqd = "0.5.5"
 include_dir = "0.7.4"
 indenter = "0.3.4"

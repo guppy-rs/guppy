@@ -3,6 +3,8 @@
 <!-- next-header -->
 ## Unreleased - ReleaseDate
 
+## [0.19.0] - 2026-12-29
+
 Platforms can now have custom `--cfg` flags and target features, and this
 release has several fixes to the generated workspace-hack and to verification.
 There are breaking API changes, mostly because platforms are now `Platform`
@@ -603,6 +605,7 @@ Internal updates for `cargo-hakari 0.9.8`.
 Initial release.
 
 <!-- next-url -->
+[0.19.0]: https://github.com/guppy-rs/guppy/releases/tag/hakari-0.19.0
 [0.18.0]: https://github.com/guppy-rs/guppy/releases/tag/hakari-0.18.0
 [0.17.9]: https://github.com/guppy-rs/guppy/releases/tag/hakari-0.17.9
 [0.17.8]: https://github.com/guppy-rs/guppy/releases/tag/hakari-0.17.8
