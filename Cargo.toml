@@ -64,7 +64,7 @@ owo-colors = "4.4.0"
 pathdiff = "0.2.3"
 petgraph = { version = "0.8.3", default-features = false }
 pretty_assertions = "1.4.1"
-proptest = "1.11.0"
+proptest = "1.12.0"
 proptest-derive = "0.9.0"
 proptest-ext = { path = "internal-tools/proptest-ext" }
 rayon = "1.12.0"
