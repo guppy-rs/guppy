@@ -65,7 +65,7 @@ which is essentially two `FeatureSet`s along with some more useful information.
   file, through `Platform::new_custom`. Implies `custom-cfg-platforms`.
 * `proptest1`: Support for [property-based testing](https://jessitron.com/2013/04/25/property-based-testing-what-is-it/)
   using the [`proptest`](https://altsysrq.github.io/proptest-book/intro.html) framework.
-* `rayon1`: Support for parallel iterators through [Rayon](docs.rs/rayon/1) (preliminary work
+* `rayon1`: Support for parallel iterators through [Rayon](https://docs.rs/rayon/1) (preliminary work
   so far, more parallel iterators to be added in the future).
 * `summaries`: Support for writing out [build summaries](https://github.com/guppy-rs/guppy/tree/main/guppy-summaries).
 
