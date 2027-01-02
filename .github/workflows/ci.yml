@@ -29,15 +29,15 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@98c8021b550208e191a6a3145459bfc9fb29c4c0 # v2
       - name: Install just
-        uses: taiki-e/install-action@27118d232013f3d985a08697bca275c0b1447a4e # just
+        uses: taiki-e/install-action@8496ada853100af928149fb37960070fc71afd67 # just
       - name: Lint (clippy)
         run: just bootstrap clippy
       - name: Install cargo-hack
-        uses: taiki-e/install-action@986d41ce650a8609d91bda6c6774586ccd45fbb8 # cargo-hack
+        uses: taiki-e/install-action@58be3c55ee5abb3989fbdc5dbef16a12d8aae0cc # cargo-hack
       - name: Lint (rustfmt)
         run: cargo xfmt --check
       - name: Install cargo-sync-rdme
-        uses: taiki-e/install-action@3e258e9f8bebcb4a8b78db183a4c155b8469827b # v2
+        uses: taiki-e/install-action@81b89d44df846439960c6ad4e5581e1a72ab5ba7 # v2
         with:
           tool: cargo-sync-rdme
       # Pin to a specific nightly for compatibility with cargo-sync-rdme. We
@@ -118,7 +118,7 @@ jobs:
       - name: Run doctests
         run: cargo test --doc --all-features --workspace --exclude cargo-compare
       - name: Install latest nextest release
-        uses: taiki-e/install-action@d1abe2d3bcc576a65a4daa79184ab041b775444c # nextest
+        uses: taiki-e/install-action@7ddcb23279e8ccfb235f820f3b176e11460cba87 # nextest
       - name: Run all other tests
         run: cargo nextest run --all-targets --all-features --workspace --exclude cargo-compare
 
