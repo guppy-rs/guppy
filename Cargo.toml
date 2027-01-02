@@ -26,7 +26,7 @@ camino = "1.2.6"
 camino-tempfile = "1.4.1"
 cargo = { version = "0.102.0", features = ["vendored-libgit2"] }
 cargo_metadata = "0.23.1"
-cfg-expr = "0.20.10"
+cfg-expr = "0.20.11"
 cfg-if = "1.0.5"
 clap = { version = "4.6.7", features = ["derive"] }
 # disable tracing integration since we don't use it
